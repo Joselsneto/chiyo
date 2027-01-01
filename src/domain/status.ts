@@ -1,4 +1,4 @@
-import type { Item, Project, ProjectBoard, PullRequest, Session, Status } from "./types";
+import type { Dismissed, Item, Project, ProjectBoard, PullRequest, Session, Status } from "./types";
 
 /** A session with no news for longer than this no longer counts as pending. */
 export const SESSION_RELEVANT_MS = 24 * 60 * 60 * 1000;
@@ -11,10 +11,12 @@ export function buildBoard(
   pullRequests: PullRequest[],
   githubNotice: string | null,
   now: number,
+  dismissed: Dismissed = {},
 ): ProjectBoard {
-  const items = [...pullRequests.flatMap(pullRequestItem), ...sessionItems(sessions, now)].sort(
-    (a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.since - a.since,
-  );
+  const items = [
+    ...pullRequests.flatMap(pullRequestItem),
+    ...sessionItems(sessions, now, dismissed),
+  ].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.since - a.since);
   const activity = [
     ...sessions.map((session) => session.lastActivity),
     ...pullRequests.map((pr) => pr.updatedAt),
@@ -65,7 +67,7 @@ function pullRequestVerdict(pr: PullRequest): Pick<Item, "status" | "reason"> {
   }
 }
 
-function sessionItems(sessions: Session[], now: number): Item[] {
+function sessionItems(sessions: Session[], now: number, dismissed: Dismissed): Item[] {
   const recent = sessions
     .filter((session) => now - session.lastActivity < SESSION_RELEVANT_MS)
     .sort((a, b) => b.lastActivity - a.lastActivity);
@@ -74,13 +76,15 @@ function sessionItems(sessions: Session[], now: number): Item[] {
     // Only the project's most recent session asks for attention because it finished.
     // Earlier ones have already been followed by another conversation.
     if (session.state === "finished" && index > 0) return [];
+    // Checked after the rule above, so dismissing it does not bring up an earlier one.
+    if (session.lastActivity <= (dismissed[session.id] ?? 0)) return [];
     return [
       {
         id: `session-${session.id}`,
         ...sessionVerdict(session),
         title: session.title,
         since: session.lastActivity,
-        action: { kind: "resume", command: session.resumeCommand },
+        action: { kind: "resume", session },
       },
     ];
   });

@@ -4,6 +4,7 @@ import type { Project, PullRequest, Session } from "./domain/types";
 /** Made-up data, to see and test the screen without real projects. */
 
 const MINUTE = 60_000;
+const OPENED_AT = Date.now();
 
 interface DemoProject {
   sessions?: [
@@ -51,14 +52,14 @@ export const demoBackend: Backend = {
     projects = projects.filter((project) => project.path !== path);
     return projects;
   },
-  sessions: async (path, now) =>
+  sessions: async (path) =>
     (demoOf(path).sessions ?? []).map(([state, title, minutesAgo, over], index) => ({
       id: `${path}-${index}`,
       provider: "Claude Code",
       state,
       title,
       branch: null,
-      lastActivity: now - minutesAgo * MINUTE,
+      lastActivity: OPENED_AT - minutesAgo * MINUTE,
       resumeCommand: `cd '${path}' && claude --resume example`,
       ...over,
     })),
@@ -77,4 +78,6 @@ export const demoBackend: Backend = {
     }));
   },
   openUrl: async (url) => void window.open(url, "_blank", "noopener"),
+  loadDismissed: () => ({}),
+  saveDismissed: () => {},
 };

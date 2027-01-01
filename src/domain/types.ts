@@ -25,6 +25,9 @@ export interface Session {
   resumeCommand: string;
 }
 
+/** Sessions the person has already seen: the session's id and its last activity at that moment. */
+export type Dismissed = Record<string, number>;
+
 export type Checks = "green" | "red" | "running" | "none";
 
 export interface PullRequest {
@@ -46,7 +49,7 @@ export interface Item {
   title: string;
   reason: string;
   since: number;
-  action: { kind: "open"; url: string } | { kind: "resume"; command: string };
+  action: { kind: "open"; url: string } | { kind: "resume"; session: Session };
 }
 
 export interface ProjectBoard {

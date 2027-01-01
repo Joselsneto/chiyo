@@ -34,6 +34,8 @@ To install it as a regular app, run `pnpm build:app` and drag
 | Working | Agent active or CI running |
 | Idle | Nothing open, and no session in the last 24 hours |
 
+**Dismiss** takes a session you have already seen off the board until it has new activity.
+
 ## Running the factory
 
 The work is done by [pstack](https://github.com/cursor/plugins/tree/main/pstack), which is already

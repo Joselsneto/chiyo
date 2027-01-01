@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backend } from "./backend";
+import { dismiss } from "./domain/dismissed";
 import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
 
@@ -17,6 +18,7 @@ interface Reading {
 export function useBoards() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [readings, setReadings] = useState<Record<string, Reading>>({});
+  const [dismissed, setDismissed] = useState(backend.loadDismissed);
   const [now, setNow] = useState(Date.now);
   const [error, setError] = useState<string | null>(null);
   const cache = useRef<Record<string, Reading>>({});
@@ -66,10 +68,16 @@ export function useBoards() {
     (projects ?? []).flatMap((project) => {
       const data = readings[project.path];
       return data
-        ? [buildBoard(project, data.sessions, data.pullRequests, data.githubNotice, now)]
+        ? [buildBoard(project, data.sessions, data.pullRequests, data.githubNotice, now, dismissed)]
         : [];
     }),
   );
+
+  const dismissSession = (session: Session) => {
+    const next = dismiss(dismissed, session, Date.now());
+    setDismissed(next);
+    backend.saveDismissed(next);
+  };
 
   return {
     boards,
@@ -80,6 +88,7 @@ export function useBoards() {
     refresh: () => refresh(projects ?? [], true),
     addProject: () => change(backend.pickAndAddProject),
     removeProject: (path: string) => change(() => backend.removeProject(path)),
+    dismissSession,
   };
 }
 
