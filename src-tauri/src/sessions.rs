@@ -1,7 +1,7 @@
-//! Finds a project's Claude Code session files and delivers the end of each one.
-//! Interpreting the lines is the job of `src/providers/claude-code.ts`.
+//! Finds a project's sessions. Claude Code's are found here, Codex's in `codex.rs`.
+//! Interpreting the lines is the job of `src/providers`.
 
-use crate::shell;
+use crate::{codex, shell};
 use serde::Serialize;
 use std::{
     fs::{self, File},
@@ -11,7 +11,8 @@ use std::{
 };
 
 const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-const MAX_SESSIONS: usize = 12;
+/// Per provider.
+pub const MAX_SESSIONS: usize = 12;
 /// A single tool result can take up hundreds of KB.
 /// If the first size does not catch complete lines, try the next one.
 const TAIL_SIZES: [u64; 2] = [256 * 1024, 8 * 1024 * 1024];
@@ -19,33 +20,43 @@ const TAIL_SIZES: [u64; 2] = [256 * 1024, 8 * 1024 * 1024];
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RawSession {
-    id: String,
-    cwd: String,
-    modified_ms: u64,
-    subagent_modified_ms: Option<u64>,
-    lines: Vec<String>,
+    pub provider: &'static str,
+    pub id: String,
+    pub cwd: String,
+    pub modified_ms: u64,
+    pub subagent_modified_ms: Option<u64>,
+    pub lines: Vec<String>,
 }
 
-pub fn claude_projects_dir(home: &Path) -> PathBuf {
+/// A provider that is not installed, or cannot be read, just has no sessions.
+pub fn read(home: &Path, project: &str) -> Vec<RawSession> {
+    let cwds = worktrees(project);
+    let mut sessions = read_claude(&claude_projects_dir(home), &cwds);
+    sessions.extend(codex::read(&codex::sessions_dir(home), &cwds));
+    sessions
+}
+
+fn claude_projects_dir(home: &Path) -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map_or_else(|| home.join(".claude"), PathBuf::from)
         .join("projects")
 }
 
-pub fn read(claude_projects: &Path, project: &str) -> Result<Vec<RawSession>, String> {
+fn read_claude(claude_projects: &Path, cwds: &[String]) -> Vec<RawSession> {
     let mut found: Vec<(SystemTime, PathBuf, String)> = Vec::new();
-    for cwd in worktrees(project) {
-        for (modified, file) in session_files(&claude_projects.join(folder_name(&cwd))) {
+    for cwd in cwds {
+        for (modified, file) in session_files(&claude_projects.join(folder_name(cwd))) {
             found.push((modified, file, cwd.clone()));
         }
     }
     found.sort_by_key(|(modified, ..)| std::cmp::Reverse(*modified));
     found.truncate(MAX_SESSIONS);
 
-    Ok(found
+    found
         .into_iter()
         .filter_map(|(modified, file, cwd)| {
             Some(RawSession {
+                provider: "claude-code",
                 id: file.file_stem()?.to_string_lossy().into_owned(),
                 cwd,
                 modified_ms: millis(modified),
@@ -54,10 +65,10 @@ pub fn read(claude_projects: &Path, project: &str) -> Result<Vec<RawSession>, St
                 lines: tail(&file).ok()?,
             })
         })
-        .collect())
+        .collect()
 }
 
-/// Each worktree is a different folder to Claude Code, so agents working in
+/// Each worktree is a different folder to the providers, so agents working in
 /// parallel only show up if all of them are read.
 fn worktrees(project: &str) -> Vec<String> {
     let listed = shell::run("git", &["worktree", "list", "--porcelain"], project)
@@ -83,7 +94,7 @@ fn folder_name(cwd: &str) -> String {
         .collect()
 }
 
-fn session_files(dir: &Path) -> Vec<(SystemTime, PathBuf)> {
+pub fn session_files(dir: &Path) -> Vec<(SystemTime, PathBuf)> {
     files_with_time(dir)
         .filter(|(modified, _)| modified.elapsed().unwrap_or_default() < MAX_AGE)
         .collect()
@@ -104,7 +115,7 @@ fn files_with_time(dir: &Path) -> impl Iterator<Item = (SystemTime, PathBuf)> {
         .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
 }
 
-fn tail(file: &Path) -> std::io::Result<Vec<String>> {
+pub fn tail(file: &Path) -> std::io::Result<Vec<String>> {
     let mut lines = Vec::new();
     for size in TAIL_SIZES {
         lines = tail_of(file, size)?;
@@ -132,7 +143,7 @@ fn tail_of(file: &Path, size: u64) -> std::io::Result<Vec<String>> {
         .collect())
 }
 
-fn millis(time: SystemTime) -> u64 {
+pub fn millis(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
@@ -181,7 +192,7 @@ mod tests {
         fs::write(folder.join("abc.jsonl"), "{}\n").unwrap();
         fs::write(folder.join("abc/subagents/agent-1.jsonl"), "{}\n").unwrap();
 
-        let sessions = read(claude.path(), path).unwrap();
+        let sessions = read_claude(claude.path(), &worktrees(path));
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].id, "abc");
         assert!(sessions[0].subagent_modified_ms.is_some());
@@ -190,6 +201,6 @@ mod tests {
     #[test]
     fn project_without_sessions_returns_empty_list() {
         let claude = tempfile::tempdir().unwrap();
-        assert!(read(claude.path(), "/does/not/exist").unwrap().is_empty());
+        assert!(read_claude(claude.path(), &worktrees("/does/not/exist")).is_empty());
     }
 }

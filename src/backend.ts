@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
 import { parsePullRequests } from "./domain/github";
 import type { Project, PullRequest, Session } from "./domain/types";
-import { parseSession, type RawSession } from "./providers/claude-code";
+import { parseSession, type RawSession } from "./providers";
 
 /** Everything the screen needs from the outside world. */
 export interface Backend {

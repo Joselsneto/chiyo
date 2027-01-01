@@ -86,15 +86,15 @@ function sessionItems(sessions: Session[], now: number): Item[] {
   });
 }
 
-function sessionVerdict(session: Session): Pick<Item, "status" | "reason"> {
-  switch (session.state) {
+function sessionVerdict({ state, provider }: Session): Pick<Item, "status" | "reason"> {
+  switch (state) {
     case "question":
-      return { status: "waiting", reason: "Agent asked a question" };
+      return { status: "waiting", reason: `${provider} asked a question` };
     case "finished":
-      return { status: "waiting", reason: "Agent ended its turn" };
+      return { status: "waiting", reason: `${provider} ended its turn` };
     case "working":
-      return { status: "working", reason: "Agent working" };
+      return { status: "working", reason: `${provider} working` };
     case "stalled":
-      return { status: "problem", reason: "No activity, may be asking for permission" };
+      return { status: "problem", reason: `${provider} went quiet, may be asking for permission` };
   }
 }

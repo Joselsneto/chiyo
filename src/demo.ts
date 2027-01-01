@@ -6,10 +6,17 @@ import type { Project, PullRequest, Session } from "./domain/types";
 const MINUTE = 60_000;
 
 interface DemoProject {
-  sessions?: [state: Session["state"], title: string, minutesAgo: number][];
+  sessions?: [
+    state: Session["state"],
+    title: string,
+    minutesAgo: number,
+    over?: Partial<Session>,
+  ][];
   prs?: [number: number, title: string, minutesAgo: number, over?: Partial<PullRequest>][];
   notice?: string;
 }
+
+const CODEX: Partial<Session> = { provider: "Codex", resumeCommand: "codex resume example" };
 
 const DEMO: Record<string, DemoProject> = {
   "plant-catalog": {
@@ -17,7 +24,10 @@ const DEMO: Record<string, DemoProject> = {
     sessions: [["working", "Fix photos that vanish when the screen rotates", 1]],
   },
   "lighthouse-puzzle": {
-    sessions: [["question", "Decide how many hints level 12 can give", 7]],
+    sessions: [
+      ["question", "Decide how many hints level 12 can give", 7],
+      ["question", "Pick the colors of the night levels", 12, CODEX],
+    ],
     prs: [[17, "fix(solver): accept a board with no center piece", 95, { checks: "red" }]],
   },
   "receipt-bot": {
@@ -42,13 +52,15 @@ export const demoBackend: Backend = {
     return projects;
   },
   sessions: async (path, now) =>
-    (demoOf(path).sessions ?? []).map(([state, title, minutesAgo], index) => ({
+    (demoOf(path).sessions ?? []).map(([state, title, minutesAgo, over], index) => ({
       id: `${path}-${index}`,
+      provider: "Claude Code",
       state,
       title,
       branch: null,
       lastActivity: now - minutesAgo * MINUTE,
       resumeCommand: `cd '${path}' && claude --resume example`,
+      ...over,
     })),
   async pullRequests(path) {
     const { prs = [], notice } = demoOf(path);
