@@ -1,0 +1,306 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f7f8, #131217);
+  --surface: light-dark(#ffffff, #1c1b22);
+  --line: light-dark(#dcdbe1, #33313c);
+  --text: light-dark(#1b1a20, #f1eff5);
+  --muted: light-dark(#62606c, #a19eac);
+  --waiting: light-dark(#9a5b00, #f2b33d);
+  --problem: light-dark(#bf2f22, #ff7d6b);
+  --working: light-dark(#1d6f5c, #57c9a9);
+  --idle: light-dark(#8b8995, #6d6a78);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+h1 {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  margin: 36px 0 14px;
+  font-size: 18px;
+}
+
+.demo {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+button {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--muted);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: 2px;
+}
+
+button.quiet {
+  border-color: transparent;
+  color: var(--muted);
+  background: none;
+}
+
+button.quiet:hover {
+  color: var(--text);
+}
+
+.error {
+  margin-top: 16px;
+  color: var(--problem);
+}
+
+.muted,
+.reason {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.command {
+  max-width: 45%;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.empty {
+  padding: 72px 0;
+  text-align: center;
+}
+
+.waiting {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.waiting li {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 16px;
+}
+
+.waiting li + li {
+  border-top: 1px solid var(--line);
+}
+
+.waiting li > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.waiting strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.project-name {
+  font-size: 14px;
+  color: var(--waiting);
+}
+
+/* The puppeteer's control bar: each project hangs from it by a string. */
+.projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: start;
+  gap: 0 18px;
+}
+
+.card {
+  --tone: var(--idle);
+  --thread: 26px;
+  position: relative;
+  margin-top: var(--thread);
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 28px;
+  width: 2px;
+  height: var(--thread);
+  background: var(--tone);
+}
+
+.card::after {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + var(--thread));
+  left: -10px;
+  right: -10px;
+  height: 2px;
+  background: var(--line);
+}
+
+[data-status="waiting"] {
+  --tone: var(--waiting);
+}
+
+[data-status="problem"] {
+  --tone: var(--problem);
+}
+
+[data-status="working"] {
+  --tone: var(--working);
+}
+
+.card[data-status="working"]::before {
+  background: repeating-linear-gradient(var(--tone) 0 6px, transparent 6px 10px) 0 0 / 2px 10px;
+  animation: pull 0.9s linear infinite;
+}
+
+@keyframes pull {
+  to {
+    background-position-y: -10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-status="working"]::before {
+    animation: none;
+  }
+}
+
+.card h3 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  font-weight: 500;
+  color: var(--tone);
+}
+
+.card[data-status="idle"] .status {
+  color: var(--muted);
+}
+
+.items {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.items li {
+  display: grid;
+  padding-left: 16px;
+  position: relative;
+}
+
+.items li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.item-title {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+button.link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  font-weight: inherit;
+  text-align: left;
+  background: none;
+}
+
+button.link:hover {
+  text-decoration: underline;
+}
+
+.card .muted {
+  margin-top: 12px;
+}
+
+.card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.card footer button {
+  padding: 2px 0;
+}
+
+@media (max-width: 560px) {
+  .waiting li {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+}

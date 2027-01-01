@@ -1,0 +1,57 @@
+//! Chiyo's native side: reads files and calls `git` and `gh`. Nothing more.
+//! Deciding what each thing means is up to the TypeScript in `src/domain`.
+
+mod projects;
+mod pull_requests;
+mod sessions;
+mod shell;
+
+use projects::Project;
+use sessions::RawSession;
+use tauri::{AppHandle, Manager};
+
+fn config_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    Ok(dir.join("projects.json"))
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle) -> Result<Vec<Project>, String> {
+    projects::load(&config_file(&app)?)
+}
+
+#[tauri::command]
+fn add_project(app: AppHandle, path: String) -> Result<Vec<Project>, String> {
+    projects::add(&config_file(&app)?, &path)
+}
+
+#[tauri::command]
+fn remove_project(app: AppHandle, path: String) -> Result<Vec<Project>, String> {
+    projects::remove(&config_file(&app)?, &path)
+}
+
+#[tauri::command(async)]
+fn read_sessions(app: AppHandle, path: String) -> Result<Vec<RawSession>, String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    sessions::read(&sessions::claude_projects_dir(&home), &path)
+}
+
+#[tauri::command(async)]
+fn read_pull_requests(path: String) -> Result<String, String> {
+    pull_requests::read(&path)
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            list_projects,
+            add_project,
+            remove_project,
+            read_sessions,
+            read_pull_requests
+        ])
+        .run(tauri::generate_context!())
+        .expect("Chiyo failed to open");
+}

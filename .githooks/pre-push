@@ -1,0 +1,8 @@
+#!/bin/sh
+# Blocks direct pushes to main, whether they come from you or from an agent.
+while read -r _local _sha remote _remote_sha; do
+  if [ "$remote" = "refs/heads/main" ]; then
+    echo "Direct push to main blocked. Create a branch and open a PR." >&2
+    exit 1
+  fi
+done

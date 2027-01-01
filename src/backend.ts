@@ -1,0 +1,37 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { demoBackend } from "./demo";
+import { parsePullRequests } from "./domain/github";
+import type { Project, PullRequest, Session } from "./domain/types";
+import { parseSession, type RawSession } from "./providers/claude-code";
+
+/** Everything the screen needs from the outside world. */
+export interface Backend {
+  listProjects(): Promise<Project[]>;
+  /** Returns null if the person closes the folder picker. */
+  pickAndAddProject(): Promise<Project[] | null>;
+  removeProject(path: string): Promise<Project[]>;
+  sessions(path: string, now: number): Promise<Session[]>;
+  pullRequests(path: string): Promise<PullRequest[]>;
+  openUrl(url: string): Promise<void>;
+}
+
+const nativeBackend: Backend = {
+  listProjects: () => invoke("list_projects"),
+  async pickAndAddProject() {
+    const path = await open({ directory: true, title: "Choose the project's folder" });
+    return path === null ? null : invoke("add_project", { path });
+  },
+  removeProject: (path) => invoke("remove_project", { path }),
+  async sessions(path, now) {
+    const raw = await invoke<RawSession[]>("read_sessions", { path });
+    return raw.flatMap((session) => parseSession(session, now) ?? []);
+  },
+  pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
+  openUrl,
+};
+
+/** In the browser (`pnpm dev`) there is no access to the computer, so it uses sample data. */
+export const isDemo = !isTauri();
+export const backend: Backend = isDemo ? demoBackend : nativeBackend;

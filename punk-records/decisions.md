@@ -1,0 +1,9 @@
+# Decisions and their reasons
+
+- **Tauri, not Electron:** the app stays open all day, so it has to be light.
+- **Read before controlling:** Chiyo started by only reading what Claude Code and GitHub already
+  record. Starting and pausing agents comes in once the reading is reliable.
+- **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.
+  That is why Noodle, which merges locally into the main branch, was ruled out.
+- **pstack as the orchestrator:** instead of building one, we use the `autopilot-stack` playbook,
+  which stops at "PR verified".

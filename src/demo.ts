@@ -1,0 +1,68 @@
+import type { Backend } from "./backend";
+import type { Project, PullRequest, Session } from "./domain/types";
+
+/** Made-up data, to see and test the screen without real projects. */
+
+const MINUTE = 60_000;
+
+interface DemoProject {
+  sessions?: [state: Session["state"], title: string, minutesAgo: number][];
+  prs?: [number: number, title: string, minutesAgo: number, over?: Partial<PullRequest>][];
+  notice?: string;
+}
+
+const DEMO: Record<string, DemoProject> = {
+  "plant-catalog": {
+    prs: [[42, "feat(search): filter by light and watering", 18]],
+    sessions: [["working", "Fix photos that vanish when the screen rotates", 1]],
+  },
+  "lighthouse-puzzle": {
+    sessions: [["question", "Decide how many hints level 12 can give", 7]],
+    prs: [[17, "fix(solver): accept a board with no center piece", 95, { checks: "red" }]],
+  },
+  "receipt-bot": {
+    sessions: [["working", "Read receipts from crooked photos", 2]],
+    prs: [[8, "refactor(ocr): split out image reading", 4, { checks: "running" }]],
+  },
+  "workshop-site": {
+    sessions: [["stalled", "Replace the contact form", 34]],
+  },
+  "caption-generator": { notice: "No GitHub repository" },
+};
+
+let projects: Project[] = Object.keys(DEMO).map((name) => ({ name, path: `/example/${name}` }));
+
+const demoOf = (path: string): DemoProject => DEMO[path.split("/").at(-1) ?? ""] ?? {};
+
+export const demoBackend: Backend = {
+  listProjects: async () => projects,
+  pickAndAddProject: async () => null,
+  async removeProject(path) {
+    projects = projects.filter((project) => project.path !== path);
+    return projects;
+  },
+  sessions: async (path, now) =>
+    (demoOf(path).sessions ?? []).map(([state, title, minutesAgo], index) => ({
+      id: `${path}-${index}`,
+      state,
+      title,
+      branch: null,
+      lastActivity: now - minutesAgo * MINUTE,
+      resumeCommand: `cd '${path}' && claude --resume example`,
+    })),
+  async pullRequests(path) {
+    const { prs = [], notice } = demoOf(path);
+    if (notice) throw notice;
+    return prs.map(([number, title, minutesAgo, over]) => ({
+      number,
+      title,
+      url: `https://github.com/example/example/pull/${number}`,
+      isDraft: false,
+      hasConflict: false,
+      checks: "green",
+      updatedAt: Date.now() - minutesAgo * MINUTE,
+      ...over,
+    }));
+  },
+  openUrl: async (url) => void window.open(url, "_blank", "noopener"),
+};

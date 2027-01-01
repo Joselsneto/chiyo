@@ -1,0 +1,53 @@
+# Chiyo
+
+See every project and AI agent you run, on one screen.
+
+A lightweight desktop app that brings together the GitHub PRs and Claude Code sessions of all your
+projects, with whatever is waiting for you at the top. Everything is read on your own computer.
+
+## Getting started
+
+```sh
+./scripts/setup.sh    # checks the tools and installs the dependencies
+pnpm app              # opens the app (the first time takes a few minutes)
+```
+
+Click **Add project** and choose a repository's folder. PRs show up if you have already signed in
+to GitHub with `gh auth login`.
+
+To publish it on your own GitHub, with `main` protected and the first issues opened:
+
+```sh
+./scripts/github.sh
+```
+
+To install it as a regular app, run `pnpm build:app` and drag
+`src-tauri/target/release/bundle/macos/Chiyo.app` to Applications.
+
+## What each status means
+
+| Status | When |
+|---|---|
+| Waiting for you | PR with green CI or no CI, agent with a question or that has finished |
+| Has a problem | CI failed, conflict, or agent silent for more than 10 minutes |
+| Working | Agent active or CI running |
+| Idle | Nothing open, and no session in the last 24 hours |
+
+## Running the factory
+
+The work is done by [pstack](https://github.com/cursor/plugins/tree/main/pstack), which is already
+enabled in this repository. The first time, open `claude` in this folder, accept the plugin and run
+`/pstack:setup-pstack` with the `small` budget. Then:
+
+```
+/pstack:poteto-mode Use the autopilot-stack playbook on issues #1 and #6, with one agent per issue,
+each in its own worktree. Follow CLAUDE.md. Open one PR per issue, do not merge, and stop when
+they are verified and CI is green.
+```
+
+Start with two issues at a time, to get a feel for cost and quality before scaling up.
+
+## Credits
+
+The memory in `punk-records/` is inspired by
+[brainmaxxing](https://github.com/poteto/brainmaxxing), by Lauren Tan (MIT).

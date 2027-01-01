@@ -1,0 +1,57 @@
+/** A project added by the user: a folder on the computer. */
+export interface Project {
+  name: string;
+  path: string;
+}
+
+/**
+ * What an agent is doing, regardless of who runs it.
+ * - question: stopped with an open question
+ * - finished: ended its turn
+ * - working: was active recently
+ * - stalled: should be working, but has been quiet for too long
+ */
+export type SessionState = "question" | "finished" | "working" | "stalled";
+
+export interface Session {
+  id: string;
+  state: SessionState;
+  title: string;
+  branch: string | null;
+  lastActivity: number;
+  /** Command to resume the session in the terminal. */
+  resumeCommand: string;
+}
+
+export type Checks = "green" | "red" | "running" | "none";
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+  isDraft: boolean;
+  hasConflict: boolean;
+  checks: Checks;
+  updatedAt: number;
+}
+
+export type Status = "waiting" | "problem" | "working" | "idle";
+
+/** One row on the board: something happening in a project. */
+export interface Item {
+  id: string;
+  status: Exclude<Status, "idle">;
+  title: string;
+  reason: string;
+  since: number;
+  action: { kind: "open"; url: string } | { kind: "resume"; command: string };
+}
+
+export interface ProjectBoard {
+  project: Project;
+  status: Status;
+  items: Item[];
+  lastActivity: number | null;
+  /** Why the PRs could not be read, in plain language. */
+  githubNotice: string | null;
+}
