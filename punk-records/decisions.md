@@ -7,3 +7,6 @@
   That is why Noodle, which merges locally into the main branch, was ruled out.
 - **pstack as the orchestrator:** instead of building one, we use the `autopilot-stack` playbook,
   which stops at "PR verified".
+- **CI on Linux, not macOS:** GitHub can run out of macOS machines, and then a job fails without
+  ever running. In exchange, CI does not see problems that only happen on macOS: `pnpm check` and
+  the real app on a Mac are what cover those.
