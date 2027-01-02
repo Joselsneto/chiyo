@@ -246,9 +246,13 @@ function startReady(run: Run, now: number, tried?: string): Run {
     starts.map(({ agentId }) => agentId),
   );
   const isPaused = pausedUntil(run) !== null;
+  // Of two turns of the same agent, only the later one waits. Otherwise both would, forever.
+  const isBefore = (other: Step, step: Step) =>
+    other.agentId === step.agentId
+      ? open.indexOf(other) < open.indexOf(step)
+      : reaches(forward, other.agentId, step.agentId);
   const isHeld = (step: Step) =>
-    (isPaused && step.id !== tried) ||
-    open.some((other) => other !== step && reaches(forward, other.agentId, step.agentId));
+    (isPaused && step.id !== tried) || open.some((other) => isBefore(other, step));
   const { ceiling = MAX_STEPS } = run;
   let count = startedIn(run);
   let isAsking = open.some(({ state, atCeiling }) => state === "failed" && atCeiling);

@@ -14,8 +14,11 @@ export interface MachineState {
 
 const IDLE: MachineState = { status: "idle", label: "Idle", box: null };
 
-export const lastStepOf = (run: Run | null, agentId: string): Step | null =>
-  run?.steps.findLast((step) => step.agentId === agentId) ?? null;
+/** The one that is open, or else the last. Of two open ones, the later waits for the one before. */
+export const stepNowOf = (run: Run | null, agentId: string): Step | null => {
+  const own = run?.steps.filter((step) => step.agentId === agentId) ?? [];
+  return own.find(({ state }) => state !== "done") ?? own.at(-1) ?? null;
+};
 
 /** `chat` is the agent's session outside a run. It only shows while the run does not need it. */
 export function machineState(
@@ -25,7 +28,7 @@ export function machineState(
   sessions: Session[],
   chat: Session | null,
 ): MachineState {
-  const step = lastStepOf(run, agentId);
+  const step = stepNowOf(run, agentId);
   const isLoose = belts.length > 0 && !belts.some(({ from, to }) => from === agentId || to === agentId);
   const isBlank = !agents.find(({ id }) => id === agentId)?.instructions.trim();
   const label = isLoose ? "Not connected" : isBlank ? "No instructions yet" : IDLE.label;
