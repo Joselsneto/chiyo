@@ -72,11 +72,14 @@ it("the card's buttons and links do not expand it", async () => {
   const inside = card("plant-catalog").querySelectorAll<HTMLButtonElement>(
     "button:not([aria-expanded])",
   );
-  const [link, newSession, remove] = inside;
-  expect(inside).toHaveLength(3);
+  const [link, session, newSession, remove] = inside;
+  expect(inside).toHaveLength(4);
 
   await click(link!);
   expect(openUrl).toHaveBeenCalledOnce();
+  await click(session!);
+  expect(document.querySelector("dialog.session")).not.toBeNull();
+  await click(document.querySelector<HTMLButtonElement>("dialog .heading button")!);
   await click(newSession!);
   expect(document.querySelector("dialog")).not.toBeNull();
   const removeProject = vi.spyOn(backend, "removeProject").mockImplementation(backend.listProjects);

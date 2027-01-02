@@ -1,13 +1,17 @@
 import type { Reply, Session, SessionState } from "../domain/types";
 import {
+  describeAction,
   isRecord,
   parseRecord,
+  questionsIn,
   shellQuote,
   STALLED_AFTER_MS,
   toTitle,
   type LiveSessions,
   type LiveStates,
+  type ParsedSession,
   type RawSession,
+  type Said,
 } from "./shared";
 
 /**
@@ -66,7 +70,7 @@ function liveState({ status, state, waitingFor }: Record<string, unknown>): Sess
   return status === "idle" ? "finished" : null;
 }
 
-export function parseSession(raw: RawSession, now: number, live: LiveStates): Session | null {
+export function parseSession(raw: RawSession, now: number, live: LiveStates): ParsedSession | null {
   const records = raw.lines.map(parseRecord).filter((record) => record !== null);
   const entries = records.flatMap(toEntry);
   const last = entries.at(-1);
@@ -82,8 +86,6 @@ export function parseSession(raw: RawSession, now: number, live: LiveStates): Se
     branch,
     lastActivity,
     resumeCommand: `cd ${shellQuote(raw.cwd)} && claude --resume ${raw.id}`,
-    // Depends on who has it open, not on the file: see `findReply`.
-    reply: null,
   };
 }
 
@@ -184,49 +186,78 @@ export function findReply(
   state: SessionState,
   live: LiveSessions | null,
 ): Session["reply"] {
+  if (!raw.cwdExists) return "folder-gone";
   // Without knowing who has it open, an answer could split the conversation in two.
-  if (!live || state === "working") return null;
+  if (!live) return "unknown";
   if (live.openElsewhere.has(raw.id)) return "open-elsewhere";
-  const { text, pending } = lastMessage(raw.lines);
+  if (state === "working") return "working";
   // Claude Code does not always write what it is asking for to the file. An answer from here
   // would then reach an agent that does not remember asking.
-  if (live.waiting.has(raw.id) && pending.length === 0) return "terminal-only";
-  return { id: raw.id, cwd: raw.cwd, lastMessage: [...text, ...pending].join("\n\n") || null };
+  if (live.waiting.has(raw.id) && !isAsking(raw.lines)) return "terminal-only";
+  return { id: raw.id, cwd: raw.cwd };
 }
 
-/** The last thing the agent wrote, and the actions or questions still without an answer. */
-function lastMessage(lines: string[]): { text: string[]; pending: string[] } {
-  const answered = new Set<string | undefined>();
-  const pending: string[] = [];
-  for (const line of lines.toReversed()) {
-    const data = parseRecord(line);
-    if (!data || data.isSidechain === true || !isRecord(data.message)) continue;
-    const blocks = toBlocks(data.message.content).toReversed();
-    for (const block of blocks) {
-      if (block.type === "tool_result") answered.add(block.tool_use_id);
-      if (data.type !== "assistant") continue;
-      if (block.type === "tool_use" && !answered.has(block.id)) pending.unshift(describe(block));
-      if (block.type === "text" && block.text) return { text: [block.text], pending };
-    }
-    // What came before the person's last request has already been answered.
-    if (data.type === "user" && blocks.some((block) => block.type === "text")) break;
-  }
-  return { text: [], pending };
+/** Whether the file has an action or a question without an answer since the last text in it. */
+function isAsking(lines: string[]): boolean {
+  const entries = lines.flatMap((line) => toEntry(parseRecord(line) ?? {}));
+  const lastText = entries.findLastIndex(({ blocks }) => blocks.some(({ type }) => type === "text"));
+  return pendingTools(entries.slice(Math.max(lastText, 0))).length > 0;
 }
 
-function describe({ name, input }: Block): string {
-  if (!isRecord(input)) return name ?? "";
-  if (Array.isArray(input.questions)) {
-    return input.questions
-      .filter(isRecord)
-      .map(({ question, options }) => {
-        const labels = Array.isArray(options) ? options.filter(isRecord) : [];
-        return [question, ...labels.map(({ label }) => `- ${label}`)].join("\n");
-      })
-      .join("\n\n");
+/** What a line adds to the conversation, if anything. */
+export function parseMessages(line: string): Said[] {
+  const data = parseRecord(line);
+  if (!data || data.isCompactSummary === true) return [];
+  const { attachment } = data;
+  // Typed while the agent was working.
+  if (isRecord(attachment) && attachment.type === "queued_command") {
+    return attachment.commandMode === "prompt" && attachment.isMeta !== true
+      ? fromPerson(toBlocks(attachment.prompt), attachment.origin)
+      : [];
   }
-  const detail = input.plan ?? input.command ?? input.file_path ?? input.url;
-  return typeof detail === "string" ? `${name}: ${detail}` : (name ?? "");
+  return toEntry(data).flatMap(({ type, blocks }) =>
+    type === "assistant"
+      ? blocks.flatMap(fromAgent)
+      : [...fromPerson(blocks, data.origin), ...answers(data.toolUseResult)],
+  );
+}
+
+function fromAgent({ type, text, name = "Tool", input }: Block): Said[] {
+  if (type === "text" && text?.trim()) return [{ from: "agent", text: text.trim() }];
+  if (type !== "tool_use") return [];
+  const plan = isRecord(input) && typeof input.plan === "string" ? input.plan : null;
+  const asked = QUESTION_TOOLS.has(name) ? (questionsIn(input) ?? plan) : null;
+  return [asked ? { from: "agent", text: asked } : { from: "action", text: describeAction(name, input) }];
+}
+
+function fromPerson(blocks: Block[], origin: unknown): Said[] {
+  const said = blocks.flatMap(({ type, text }) => {
+    if (type === "image") return ["[image]"];
+    return type === "text" && text ? (typedText(text, origin) ?? []) : [];
+  });
+  if (said.length > 0) return [{ from: "person", text: said.join("\n\n") }];
+  return wasInterrupted({ type: "user", blocks }) ? [{ from: "action", text: "Interrupted by you" }] : [];
+}
+
+/** What the person typed, without what Claude Code puts around it. Null if it was not them. */
+function typedText(text: string, origin: unknown): string | null {
+  const inside = (tag: string) => new RegExp(`<${tag}>([^]*?)</${tag}>`).exec(text)?.[1]?.trim();
+  const isInternal = isRecord(origin) && origin.kind !== "human";
+  if (isInternal) return null;
+  const typed = text.replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim();
+  if (/^<command-(name|message)>/.test(typed)) {
+    return `${inside("command-name") ?? ""} ${inside("command-args") ?? ""}`.trim() || null;
+  }
+  if (typed.startsWith("<bash-input>")) return `! ${inside("bash-input")}`;
+  // Older versions do not say who wrote it, but what is internal comes inside tags or brackets.
+  return typed && (isRecord(origin) || !/^[<[]/.test(typed)) ? typed : null;
+}
+
+/** What the person picked when the agent asked. */
+function answers(result: unknown): Said[] {
+  if (!isRecord(result) || !isRecord(result.answers)) return [];
+  const text = Object.values(result.answers).join("\n");
+  return text ? [{ from: "person", text }] : [];
 }
 
 /** The commands `sendReply` needs, which only the computer can run. */

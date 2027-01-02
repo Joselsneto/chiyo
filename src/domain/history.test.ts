@@ -13,7 +13,8 @@ const session = (id: string, state: SessionState, hoursAgo: number): Session => 
   branch: null,
   lastActivity: NOW - hoursAgo * HOUR,
   resumeCommand: `claude --resume ${id}`,
-  reply: null,
+  reply: "unknown",
+  transcript: { format: "claude-code", file: "/sessions/s1.jsonl" },
 });
 
 function ids(current: Session[], past: Session[] = []) {

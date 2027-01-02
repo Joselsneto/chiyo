@@ -4,7 +4,7 @@ import { groupSessions } from "./domain/history";
 import { timeAgo } from "./domain/time";
 import type { History, ProjectBoard, Session, SessionState } from "./domain/types";
 
-const STATE_LABEL: Record<SessionState, string> = {
+export const STATE_LABEL: Record<SessionState, string> = {
   question: "needs your answer",
   permission: "asks for permission",
   finished: "ended its turn",
@@ -13,8 +13,13 @@ const STATE_LABEL: Record<SessionState, string> = {
 };
 
 /** Everything that runs or ran in a project. Mounted only while its card is expanded. */
-export function SessionHistory(props: { id: string; board: ProjectBoard; now: number }) {
-  const { id, board, now } = props;
+export function SessionHistory(props: {
+  id: string;
+  board: ProjectBoard;
+  now: number;
+  onOpen: (session: Session) => void;
+}) {
+  const { id, board, now, onOpen } = props;
   const { project, sessions } = board;
   const [history, setHistory] = useState<History | null>(null);
   const [failed, setFailed] = useState(false);
@@ -45,8 +50,8 @@ export function SessionHistory(props: { id: string; board: ProjectBoard; now: nu
   return (
     // Focusable so that the keyboard can scroll it.
     <div id={id} className="history" role="region" aria-label={`Sessions in ${project.name}`} tabIndex={0}>
-      <Group title="Running" sessions={running} now={now} />
-      <Group title="Ran before" sessions={before} now={now} />
+      <Group title="Running" sessions={running} now={now} onOpen={onOpen} />
+      <Group title="Ran before" sessions={before} now={now} onOpen={onOpen} />
       {!history && !failed && <p className="muted">Reading earlier sessions…</p>}
       {failed && <p className="muted">Could not read the earlier sessions.</p>}
       {history && isEmpty && <p className="muted">No sessions in this project yet.</p>}
@@ -57,19 +62,27 @@ export function SessionHistory(props: { id: string; board: ProjectBoard; now: nu
   );
 }
 
-function Group({ title, sessions, now }: { title: string; sessions: Session[]; now: number }) {
+function Group(props: {
+  title: string;
+  sessions: Session[];
+  now: number;
+  onOpen: (session: Session) => void;
+}) {
+  const { title, sessions, now, onOpen } = props;
   if (sessions.length === 0) return null;
   return (
     <>
       <h4>{title}</h4>
       <ul className="items">
-        {sessions.map(({ id, title, provider, state, branch, lastActivity }) => (
-          <li key={id}>
-            <span className="item-title">{title}</span>
+        {sessions.map((session) => (
+          <li key={session.id}>
+            <button type="button" className="item-title link" onClick={() => onOpen(session)}>
+              {session.title}
+            </button>
             <span className="reason">
-              {provider}, {STATE_LABEL[state]}, {timeAgo(lastActivity, now)}
+              {session.provider}, {STATE_LABEL[session.state]}, {timeAgo(session.lastActivity, now)}
             </span>
-            {branch && <span className="reason branch">{branch}</span>}
+            {session.branch && <span className="reason branch">{session.branch}</span>}
           </li>
         ))}
       </ul>

@@ -24,21 +24,55 @@ export interface Session {
   lastActivity: number;
   /** Command to resume the session in the terminal. */
   resumeCommand: string;
-  /**
-   * Where to send an answer. Null if it cannot take one now, or its provider never does.
-   * - open-elsewhere: only the window that has it open can answer it
-   * - terminal-only: what it asks for is not known, and it would forget it
-   */
-  reply: Reply | "open-elsewhere" | "terminal-only" | null;
+  /** Where to send a prompt, or why it cannot take one now. */
+  reply: Reply | NoReply;
+  transcript: Transcript;
 }
 
-/** What the provider needs to continue a session, and the person to answer it. */
+/** What the provider needs to continue a session. */
 export interface Reply {
   id: string;
   cwd: string;
-  /** What the agent last said or asked for. */
-  lastMessage: string | null;
 }
+
+/**
+ * - working: in the middle of its turn
+ * - open-elsewhere: only the window that has it open can answer it
+ * - terminal-only: what it asks for is not known, and it would forget it
+ * - unknown: cannot tell whether it is open elsewhere
+ * - folder-gone: the folder it worked in was deleted
+ * - unsupported: its provider only continues sessions in the terminal
+ */
+export type NoReply =
+  | "working"
+  | "open-elsewhere"
+  | "terminal-only"
+  | "unknown"
+  | "folder-gone"
+  | "unsupported";
+
+/** Where a session's conversation is. Only its provider can read it. */
+export interface Transcript {
+  format: "claude-code" | "codex";
+  file: string;
+}
+
+export interface Message {
+  id: string;
+  /** An action is something the agent did, in short form. */
+  from: "person" | "agent" | "action";
+  text: string;
+}
+
+/** Part of a conversation, and where it is in the whole. It starts at 0. */
+export interface Stretch {
+  messages: Message[];
+  start: number;
+  end: number;
+}
+
+/** Which part of a conversation to read: its end, or what is next to a part already read. */
+export type Range = { after?: number; before?: number };
 
 /** Sessions the person has already seen: the session's id and its last activity at that moment. */
 export type Dismissed = Record<string, number>;

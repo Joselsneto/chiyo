@@ -418,15 +418,95 @@ dialog h2 {
   overflow-wrap: anywhere;
 }
 
-.message {
-  max-height: 34vh;
-  margin: 12px 0;
-  padding: 10px 12px;
-  border-left: 2px solid var(--waiting);
-  overflow: auto;
+dialog.session[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(820px, calc(100vw - 40px));
+  height: calc(100vh - 60px);
+  max-height: none;
+}
+
+.heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 14px 0;
+  border: solid var(--line);
+  border-width: 1px 0;
+  overflow-y: auto;
+  /* The reading position is kept by hand, because not every system's browser does it. */
+  overflow-anchor: none;
+  user-select: text;
+}
+
+.conversation:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: 2px;
+}
+
+.conversation > * {
+  flex-shrink: 0;
+}
+
+.conversation > button {
+  align-self: center;
+}
+
+.said strong {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.said p,
+.did li {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  user-select: text;
+}
+
+.said[data-from="person"] {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.did {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.did li {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* The person has to see all of what they are asked to allow. */
+[data-state="permission"] .did:last-child li {
+  display: block;
+}
+
+.did summary {
+  cursor: pointer;
+}
+
+.blocked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 dialog label {

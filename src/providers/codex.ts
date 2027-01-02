@@ -1,11 +1,15 @@
-import type { Session, SessionState } from "../domain/types";
+import type { SessionState } from "../domain/types";
 import {
+  describeAction,
   isRecord,
   parseRecord,
+  questionsIn,
   shellQuote,
   STALLED_AFTER_MS,
   toTitle,
+  type ParsedSession,
   type RawSession,
+  type Said,
 } from "./shared";
 
 /**
@@ -26,7 +30,7 @@ interface Entry {
   payload: Record<string, unknown>;
 }
 
-export function parseSession(raw: RawSession, now: number): Session | null {
+export function parseSession(raw: RawSession, now: number): ParsedSession | null {
   const entries = raw.lines.flatMap(parseLine);
   // The header alone, without any turn, is not a conversation yet.
   if (entries.every((entry) => entry.type === "session_meta")) return null;
@@ -41,7 +45,6 @@ export function parseSession(raw: RawSession, now: number): Session | null {
     branch,
     lastActivity: raw.modifiedMs,
     resumeCommand: `cd ${shellQuote(raw.cwd)} && codex resume ${raw.id}`,
-    reply: null,
   };
 }
 
@@ -81,6 +84,39 @@ function requestText({ type, payload }: Entry): string | null {
     if (text && !/^(<|# AGENTS\.md instructions)/.test(text)) return text;
   }
   return null;
+}
+
+/** What a line adds to the conversation, if anything. */
+export function parseMessages(line: string): Said[] {
+  return parseLine(line).flatMap((entry): Said[] => {
+    const { type, payload } = entry;
+    if (type === "event_msg" && payload.type === "turn_aborted") {
+      return [{ from: "action", text: "Interrupted" }];
+    }
+    if (type !== "response_item") return [];
+    const request = requestText(entry);
+    if (request) return [{ from: "person", text: request }];
+    if (payload.type === "message" && payload.role === "assistant") {
+      const parts = Array.isArray(payload.content) ? payload.content.filter(isRecord) : [];
+      const text = parts.map((part) => part.text ?? "").join("\n\n").trim();
+      return text ? [{ from: "agent", text }] : [];
+    }
+    return actionIn(payload);
+  });
+}
+
+function actionIn({ type, name, arguments: args, input, action }: Record<string, unknown>): Said[] {
+  if (type === "web_search_call") return [{ from: "action", text: describeAction("web_search", action) }];
+  if (typeof name !== "string") return [];
+  if (type === "function_call") {
+    const data = parseRecord(String(args));
+    const asked = name === QUESTION_TOOL ? questionsIn(data) : null;
+    return [asked ? { from: "agent", text: asked } : { from: "action", text: describeAction(name, data) }];
+  }
+  if (type !== "custom_tool_call") return [];
+  // A patch names its files between the changes.
+  const files = [...String(input).matchAll(/^\*\*\* \w+ File: (.+)$/gm)].map((match) => match[1]);
+  return [{ from: "action", text: files.length > 0 ? `${name}: ${files.join(", ")}` : name }];
 }
 
 /** A fork also carries its parent's headers, so only the session's own count. */

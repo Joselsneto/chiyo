@@ -5,6 +5,7 @@ const raw = (provider: RawSession["provider"], line: object): RawSession => ({
   provider,
   id: "same",
   cwd: "/projects/game",
+  cwdExists: true,
   file: "/sessions/same.jsonl",
   modifiedMs: 0,
   subagentModifiedMs: null,
@@ -30,8 +31,8 @@ it("offers an answer only for the provider that takes it", () => {
   const live = parseLiveSessions("[]");
   const sessions = [claude, codex].map((session) => parseSession(session, 1e12, live));
   expect(sessions.map((session) => session?.reply)).toEqual([
-    { id: "same", cwd: "/projects/game", lastMessage: null },
-    null,
+    { id: "same", cwd: "/projects/game" },
+    "unsupported",
   ]);
 });
 

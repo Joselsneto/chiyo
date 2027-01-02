@@ -5,9 +5,20 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
-import type { Dismissed, History, Project, PullRequest, Reply, Session } from "./domain/types";
+import type {
+  Dismissed,
+  History,
+  Project,
+  PullRequest,
+  Range,
+  Reply,
+  Session,
+  Stretch,
+  Transcript,
+} from "./domain/types";
 import {
   parseLiveSessions,
+  readConversation,
   readSession,
   sendReply,
   type LiveSessions,
@@ -25,6 +36,8 @@ export interface Backend {
   sessions(path: string, now: number, live: LiveSessions | null): Promise<Session[]>;
   /** Slower than `sessions` and goes further back. Only for a project the person is looking at. */
   history(path: string, now: number): Promise<History>;
+  /** Only for a session the person has open. */
+  conversation(transcript: Transcript, range: Range): Promise<Stretch>;
   /** Who runs the sessions started from Chiyo. */
   newSessionProvider: string;
   /** Resolves once the agent is running on its own. Throws the reason in plain language. */
@@ -88,6 +101,10 @@ const nativeBackend: Backend = {
     }
     return { sessions, hasMore: found.hasMore };
   },
+  conversation: (transcript, range) =>
+    readConversation(transcript, range, (file, { after, before }) =>
+      invoke("read_page", { file, after, before }),
+    ),
   newSessionProvider: "Claude Code",
   startSession: (path, prompt) => invoke("start_claude_session", { path, prompt }),
   reply: (reply, prompt) =>
