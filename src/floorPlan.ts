@@ -101,7 +101,12 @@ export function planFloor(factory: Factory, starts: string[], spare = 0): Plan {
       outcomes: line.outcomes,
       path: roundedPath(points),
       end: points.slice(-2) as [Point, Point],
-      sign: signOf(line.outcomes, points, signs),
+      sign: signOf(
+        line.outcomes,
+        points,
+        drawn.filter((other) => other.line !== line).map((other) => other.points),
+        signs,
+      ),
     }),
   );
   return {
@@ -326,8 +331,24 @@ const SIGN_MAX_BETWEEN = CELL.width - MACHINE.width - 2;
 /** At the height where belts go in and out of the machines. */
 const isLevel = (p: Point, q: Point) => p.y === q.y && p.y % CELL.height === BELT_Y;
 
-/** As close to the end of its belt as there is room, because the beginning can be shared. */
-function signOf(outcomes: string[], points: Point[], placed: Sign[]): Sign | null {
+const isOn = (points: Point[], { x, y }: Point) =>
+  points.slice(1).some((q, index) => {
+    const p = points[index]!;
+    const isWithin = (value: number, a: number, b: number) =>
+      value >= Math.min(a, b) && value <= Math.max(a, b);
+    return isWithin(x, p.x, q.x) && isWithin(y, p.y, q.y);
+  });
+
+/**
+ * As close to the end of its belt as there is room, but not where it shares the way with another
+ * one, which would seem to carry that outcome too.
+ */
+function signOf(
+  outcomes: string[],
+  points: Point[],
+  others: Point[][],
+  placed: Sign[],
+): Sign | null {
   if (outcomes.length === 0) return null;
   const text = outcomes.join(" or ");
   const width = Math.min(SIGN_MAX, text.length * 7 + 18);
@@ -337,12 +358,13 @@ function signOf(outcomes: string[], points: Point[], placed: Sign[]): Sign | nul
     .filter(({ p, q }) => isLevel(p, q) || lengthOf(p, q) > CELL.width / 2)
     .reverse()
     .map(({ p, q }) => {
-      const at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, width };
-      if (!isLevel(p, q)) return at;
+      const on = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const isShared = others.some((other) => isOn(other, on));
+      if (!isLevel(p, q)) return { ...on, width, isShared };
       const between = Math.min(width, SIGN_MAX_BETWEEN);
       // A stretch that turns in the middle of the gap is shorter than the gap.
-      const x = lengthOf(p, q) < between ? q.x - between / 2 - 1 : at.x;
-      return { x, y: at.y - SIGN_RISE, width: between };
+      const x = lengthOf(p, q) < between ? q.x - between / 2 - 1 : on.x;
+      return { x, y: on.y - SIGN_RISE, width: between, isShared };
     });
   const overlaps = (spot: Point & { width: number }) =>
     placed.some(
@@ -350,9 +372,10 @@ function signOf(outcomes: string[], points: Point[], placed: Sign[]): Sign | nul
         Math.abs(one.x - spot.x) < (one.width + spot.width) / 2 + 4 &&
         Math.abs(one.y - spot.y) < SIGN_HEIGHT + 2,
     );
-  const spot = spots.find((one) => !overlaps(one)) ?? spots[0];
+  const free = spots.filter((one) => !overlaps(one));
+  const spot = free.find(({ isShared }) => !isShared) ?? free[0] ?? spots[0];
   if (!spot) return null;
-  const sign = { ...spot, text };
+  const sign = { x: spot.x, y: spot.y, width: spot.width, text };
   placed.push(sign);
   return sign;
 }

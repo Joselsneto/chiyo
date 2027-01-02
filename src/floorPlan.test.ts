@@ -47,6 +47,16 @@ describe("planFloor", () => {
     ]);
   });
 
+  it("does not put an outcome where another agent's belt shares the way", () => {
+    const places: Places = { A: [0, 0], B: [1, 1], C: [2, 0] };
+    const { routes } = plan("A>B B>C C-changes>B", places);
+    const [shared, sign] = ["A>B", "C>B"].map((id) => routes.find((one) => one.id === id)!);
+    const isNear = pointsOf(shared!.path).some(
+      ({ x, y }) => Math.abs(x - sign!.sign!.x) < 30 && Math.abs(y - sign!.sign!.y) < 30,
+    );
+    expect(isNear).toBe(false);
+  });
+
   it("shows where a result goes when the only outcome does not apply", () => {
     const { routes } = plan("A>B B-changes>A");
     expect(routes.find(({ id }) => id === "B>")?.sign?.text).toBe("done");

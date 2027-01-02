@@ -229,6 +229,22 @@ it("moves by dragging and with the arrow keys, and two machines change places", 
   expect(places()).toEqual(["Planner 0,0", "Builder 3,1", "Reviewer 2,0"]);
 });
 
+it("puts back what is being dragged with Esc", async () => {
+  await open(withLine());
+  const planner = machine("Planner");
+  planner.setPointerCapture = () => {};
+  const send = (type: string, clientX: number) =>
+    act(async () => {
+      const init = { clientX, clientY: 100, buttons: 1, button: 0, bubbles: true };
+      planner.dispatchEvent(new PointerEvent(type, init));
+    });
+  await send("pointerdown", 150);
+  await send("pointermove", 150 + CELL.width);
+  await press(document.body, "Escape");
+  await send("pointerup", 150 + CELL.width);
+  expect(save).not.toHaveBeenCalled();
+});
+
 it("takes back a removed agent with its belts, and keeps the focus in the page", async () => {
   await open(withLine());
   await click(machine("Builder"));
