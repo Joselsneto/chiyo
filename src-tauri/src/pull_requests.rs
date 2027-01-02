@@ -33,23 +33,9 @@ fn comparison(base: &str, commit: &str) -> String {
     format!("repos/{{owner}}/{{repo}}/compare/{base}...{commit}")
 }
 
-/// Merges on GitHub only: the branches and files on this computer stay as they are. It never uses
-/// `--admin`, so GitHub still refuses what the repository's rules do not allow.
+/// Squashes the PR into one commit, on GitHub only: the branches and files on this computer stay as
+/// they are. It never uses `--admin`, so GitHub still refuses what the repository's rules do not allow.
 pub fn merge(path: &str, number: u32, commit: &str) -> Result<(), String> {
-    // `gh` wants to be told how. This is what the button on GitHub would do for this person.
-    let field = "viewerDefaultMergeMethod";
-    let method = gh(
-        path,
-        &[
-            "repo",
-            "view",
-            "--json",
-            field,
-            "--jq",
-            &format!(".{field}"),
-        ],
-    )?;
-    let method = format!("--{}", method.trim().to_lowercase());
     let number = number.to_string();
     gh(
         path,
@@ -57,7 +43,7 @@ pub fn merge(path: &str, number: u32, commit: &str) -> Result<(), String> {
             "pr",
             "merge",
             &number,
-            &method,
+            "--squash",
             "--match-head-commit",
             commit,
         ],
