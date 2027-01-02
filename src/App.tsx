@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from "react";
 import { backend, isDemo } from "./backend";
-import type { Item, Project, ProjectBoard, Reply, Session, Status } from "./domain/types";
+import { CopyCommand } from "./CopyCommand";
+import type { Item, Project, ProjectBoard, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
 import { PromptDialog, type Prompting } from "./PromptDialog";
+import { SessionDialog } from "./SessionDialog";
 import { SessionHistory } from "./SessionHistory";
 import { useBoards } from "./useBoards";
 
@@ -34,6 +36,11 @@ export function App() {
     setSent(false);
     setPrompting(next);
   };
+  const [opened, setOpened] = useState<Session | null>(null);
+  // The board has the latest state of the recent ones. Older ones stay as they were read.
+  const session =
+    opened &&
+    (boards.flatMap((board) => board.sessions).find(({ id }) => id === opened.id) ?? opened);
   const waiting = waitingItems(boards);
 
   const waitingCount = waiting.length;
@@ -88,6 +95,16 @@ export function App() {
         />
       )}
 
+      {session && (
+        <SessionDialog
+          key={session.id}
+          session={session}
+          now={now}
+          onClose={() => setOpened(null)}
+          onSent={() => void refresh()}
+        />
+      )}
+
       {isEmpty ? (
         <section className="empty">
           <h2>No projects yet</h2>
@@ -111,11 +128,7 @@ export function App() {
                         {whereToAnswer(item)}
                       </span>
                     </div>
-                    <ItemAction
-                      item={item}
-                      onDismiss={dismissSession}
-                      onReply={(session, reply) => openPrompt(replyTo(session, reply))}
-                    />
+                    <ItemAction item={item} onDismiss={dismissSession} onOpen={setOpened} />
                   </li>
                 ))}
               </ul>
@@ -131,6 +144,7 @@ export function App() {
                   key={board.project.path}
                   board={board}
                   now={now}
+                  onOpen={setOpened}
                   onNewSession={() => openPrompt(newSessionIn(board.project))}
                   onRemove={() => void removeProject(board.project.path)}
                 />
@@ -152,20 +166,7 @@ function newSessionIn({ name, path }: Project): Prompting {
   };
 }
 
-function replyTo({ id, title, state, provider }: Session, reply: Reply): Prompting {
-  return {
-    key: id,
-    title,
-    message: reply.lastMessage,
-    hint:
-      state === "permission"
-        ? "Your answer cancels this action. To allow it, close this and use Copy command."
-        : `Your answer to ${provider}. It goes on in the background.`,
-    send: (prompt) => backend.reply(reply, prompt),
-  };
-}
-
-/** Why there is no Reply button, when there is something the person can do about it. */
+/** Where to answer a waiting session that cannot be answered from here. */
 function whereToAnswer({ action }: Item): string | null {
   if (action.kind !== "resume") return null;
   if (action.session.reply === "open-elsewhere") return ". Answer it where it is open.";
@@ -175,10 +176,11 @@ function whereToAnswer({ action }: Item): string | null {
 function ProjectCard(props: {
   board: ProjectBoard;
   now: number;
+  onOpen: (session: Session) => void;
   onNewSession: () => void;
   onRemove: () => void;
 }) {
-  const { board, now, onNewSession, onRemove } = props;
+  const { board, now, onOpen, onNewSession, onRemove } = props;
   const { project, status, lastActivity, githubNotice } = board;
   const [expanded, setExpanded] = useState(false);
   const historyId = useId();
@@ -205,14 +207,14 @@ function ProjectCard(props: {
         <ul className="items">
           {items.map((item) => (
             <li key={item.id} data-status={item.status}>
-              <ItemTitle item={item} />
+              <ItemTitle item={item} onOpen={onOpen} />
               <span className="reason">{item.reason}</span>
             </li>
           ))}
         </ul>
       )}
       {githubNotice && <p className="muted">{githubNotice}</p>}
-      {expanded && <SessionHistory id={historyId} board={board} now={now} />}
+      {expanded && <SessionHistory id={historyId} board={board} now={now} onOpen={onOpen} />}
       <footer>
         <span>{lastActivity ? timeAgo(lastActivity, now) : "No recent activity"}</span>
         <button
@@ -237,15 +239,15 @@ function ProjectCard(props: {
   );
 }
 
-function ItemTitle({ item }: { item: Item }) {
+function ItemTitle({ item, onOpen }: { item: Item; onOpen: (session: Session) => void }) {
   const { action, title } = item;
-  if (action.kind !== "open") return <span className="item-title">{title}</span>;
+  const isSession = action.kind === "resume";
   return (
     <button
       type="button"
       className="item-title link"
-      title="Open the PR in the browser"
-      onClick={() => void backend.openUrl(action.url)}
+      title={isSession ? "Open the conversation" : "Open the PR in the browser"}
+      onClick={() => (isSession ? onOpen(action.session) : void backend.openUrl(action.url))}
     >
       {title}
     </button>
@@ -255,11 +257,10 @@ function ItemTitle({ item }: { item: Item }) {
 function ItemAction(props: {
   item: Item;
   onDismiss: (session: Session) => void;
-  onReply: (session: Session, reply: Reply) => void;
+  onOpen: (session: Session) => void;
 }) {
-  const { item, onDismiss, onReply } = props;
-  const [copy, setCopy] = useState<"ready" | "done" | "failed">("ready");
-  const { action } = item;
+  const { onDismiss, onOpen } = props;
+  const { action } = props.item;
   if (action.kind === "open") {
     return (
       <button type="button" onClick={() => void backend.openUrl(action.url)}>
@@ -268,16 +269,6 @@ function ItemAction(props: {
     );
   }
   const { session } = action;
-  const { reply } = session;
-  const copyCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(session.resumeCommand);
-      setCopy("done");
-      setTimeout(() => setCopy("ready"), 2000);
-    } catch {
-      setCopy("failed");
-    }
-  };
   return (
     <>
       <button
@@ -289,23 +280,10 @@ function ItemAction(props: {
       >
         Dismiss
       </button>
-      {copy === "failed" ? (
-        // The system denied clipboard access, so show the command to be copied by hand.
-        <code className="command">{session.resumeCommand}</code>
-      ) : (
-        <button type="button" title={session.resumeCommand} onClick={() => void copyCommand()}>
-          {copy === "done" ? "Copied, paste in terminal" : "Copy command"}
-        </button>
-      )}
-      {reply && typeof reply === "object" && (
-        <button
-          type="button"
-          aria-label={`Reply to ${session.title}`}
-          onClick={() => onReply(session, reply)}
-        >
-          Reply
-        </button>
-      )}
+      <CopyCommand command={session.resumeCommand} />
+      <button type="button" aria-label={`Open ${session.title}`} onClick={() => onOpen(session)}>
+        Open
+      </button>
     </>
   );
 }

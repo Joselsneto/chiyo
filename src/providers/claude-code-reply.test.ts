@@ -3,7 +3,7 @@ import { findReply, parseLiveSessions, sendReply, type ClaudeCli } from "./claud
 import type { RawSession } from "./shared";
 
 const ID = "1eef8306-a7e3-49c6-9a4f-2a3ae2d74bec";
-const reply = { id: ID, cwd: "/projects/game", lastMessage: null };
+const reply = { id: ID, cwd: "/projects/game" };
 
 const live = (agent?: object) =>
   parseLiveSessions(JSON.stringify(agent ? [{ sessionId: ID, ...agent }] : []));
@@ -21,6 +21,7 @@ const raw = (lines: string[]): RawSession => ({
   provider: "claude-code",
   id: ID,
   cwd: "/projects/game",
+  cwdExists: true,
   file: "/sessions/abc.jsonl",
   modifiedMs: 0,
   subagentModifiedMs: null,
@@ -41,64 +42,29 @@ describe("who can be answered", () => {
     expect(find("finished", live({ kind: "from the future" }))).toBe("open-elsewhere");
   });
 
+  it("not one whose folder was deleted", () => {
+    expect(findReply({ ...raw([]), cwdExists: false }, "finished", live())).toBe("folder-gone");
+  });
+
   it("not one whose question is not in the file, since it would forget asking", () => {
     const waiting = live({ kind: "background", status: "waiting", waitingFor: "input needed" });
     const question = call("t1", "AskUserQuestion", { questions: [{ question: "Tea?" }] });
     expect(findReply(raw([text("Let me ask.")]), "question", waiting)).toBe("terminal-only");
-    expect(findReply(raw([text("Let me ask."), question]), "question", waiting)).toMatchObject({
-      lastMessage: "Let me ask.\n\nTea?",
-    });
+    expect(findReply(raw([text("Let me ask."), question]), "question", waiting)).toEqual(reply);
+    const answered = [question, result("t1"), text("Thanks. One more thing.")];
+    expect(findReply(raw(answered), "question", waiting)).toBe("terminal-only");
+    const old = [question, line("user", "forget it")];
+    expect(findReply(raw(old), "question", waiting)).toBe("terminal-only");
   });
 
   it("one that asked in plain text and ended its turn", () => {
     const blocked = live({ kind: "background", status: "idle", state: "blocked" });
-    expect(findReply(raw([text("Tea?")]), "question", blocked)).toMatchObject({
-      lastMessage: "Tea?",
-    });
+    expect(findReply(raw([text("Tea?")]), "question", blocked)).toEqual(reply);
   });
 
   it("not one that is working, or when it is not known what is running", () => {
-    expect(find("working", live(BACKGROUND))).toBeNull();
-    expect(find("finished", null)).toBeNull();
-  });
-});
-
-describe("what is being answered", () => {
-  const message = (...lines: string[]) => {
-    const found = findReply(raw(lines), "finished", live());
-    return found && typeof found === "object" ? found.lastMessage : found;
-  };
-
-  it("is the last thing the agent wrote", () => {
-    expect(message(text("first"), call("t1", "Bash", {}), result("t1"), text("last"))).toBe("last");
-  });
-
-  it("includes the actions still waiting, but not the ones already done", () => {
-    const lines = [
-      text("Installing."),
-      call("t1", "Bash", { command: "ls" }),
-      result("t1"),
-      call("t2", "Bash", { command: "pnpm add sharp" }),
-      call("t3", "Write", { file_path: "/a.ts", content: "x" }),
-    ];
-    expect(message(...lines)).toBe("Installing.\n\nBash: pnpm add sharp\n\nWrite: /a.ts");
-  });
-
-  it("spells out a question and its options", () => {
-    const questions = [{ question: "Tea or coffee?", options: [{ label: "Tea" }, { label: "Coffee" }] }];
-    expect(message(call("t1", "AskUserQuestion", { questions }))).toBe(
-      "Tea or coffee?\n- Tea\n- Coffee",
-    );
-  });
-
-  it("does not bring back what was said before the last request, or by a subagent", () => {
-    const subagent = line("assistant", [{ type: "text", text: "inner" }], { isSidechain: true });
-    expect(message(text("old"), line("user", "new request"), subagent)).toBeNull();
-  });
-
-  it("survives shapes it does not know", () => {
-    expect(message("{broken", call("t1", "Future", { questions: [5] }))).toBe(null);
-    expect(message(call("t1", "Future", { thing: 1 }))).toBe("Future");
+    expect(find("working", live(BACKGROUND))).toBe("working");
+    expect(find("finished", null)).toBe("unknown");
   });
 });
 

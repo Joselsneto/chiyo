@@ -1,13 +1,15 @@
-import type { Session } from "../domain/types";
-import { findReply, parseSession as parseClaudeCode } from "./claude-code";
-import { parseSession as parseCodex } from "./codex";
+import { join } from "../domain/conversation";
+import type { Range, Session, Stretch, Transcript } from "../domain/types";
+import * as claudeCode from "./claude-code";
+import * as codex from "./codex";
 import type { LiveSessions, RawSession } from "./shared";
 
 export { parseLiveSessions, sendReply } from "./claude-code";
 export type { LiveSessions, RawSession };
 
-const PARSERS = { "claude-code": parseClaudeCode, codex: parseCodex };
-const REPLIES = { "claude-code": findReply, codex: () => null };
+const PARSERS = { "claude-code": claudeCode.parseSession, codex: codex.parseSession };
+const REPLIES = { "claude-code": claudeCode.findReply, codex: () => "unsupported" as const };
+const MESSAGES = { "claude-code": claudeCode.parseMessages, codex: codex.parseMessages };
 
 /**
  * Large metadata can fill all the lines that were read, for as long as a reply takes to arrive.
@@ -43,9 +45,43 @@ export function parseSession(
         // Two providers could use the same id.
         id: `${raw.provider}-${session.id}`,
         reply: REPLIES[raw.provider](raw, session.state, live),
+        transcript: { format: raw.provider, file: raw.file },
       }
     );
   } catch {
     return null;
   }
+}
+
+/** Complete lines of a file, and where they are in it. */
+export interface Page {
+  lines: string[];
+  start: number;
+  end: number;
+}
+
+/** 8 MB. In 206 real sessions the last request was further back than that only once. */
+const MAX_PAGES = 16;
+
+/**
+ * Reads back until there is a request from the person, so that what comes after it makes sense.
+ * With `after`, reads only what is new.
+ */
+export async function readConversation(
+  { format, file }: Transcript,
+  range: Range,
+  readPage: (file: string, range: Range) => Promise<Page>,
+): Promise<Stretch> {
+  const read = async (part: Range): Promise<Stretch> => {
+    const { lines, start, end } = await readPage(file, part);
+    const said = lines.flatMap(MESSAGES[format]);
+    return { messages: said.map((one, index) => ({ ...one, id: `${start}-${index}` })), start, end };
+  };
+  let found = await read(range);
+  if (range.after !== undefined) return found;
+  for (let pages = 1; pages < MAX_PAGES && found.start > 0; pages++) {
+    if (found.messages.some(({ from }) => from === "person")) break;
+    found = join(found, await read({ before: found.start }));
+  }
+  return found;
 }

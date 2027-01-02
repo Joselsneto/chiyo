@@ -21,7 +21,8 @@ const session = (): Session => ({
   branch: null,
   lastActivity: Date.now(),
   resumeCommand: "claude --resume s1",
-  reply: null,
+  reply: "unknown",
+  transcript: { format: "claude-code", file: "/sessions/s1.jsonl" },
 });
 
 const click = (label: string) =>

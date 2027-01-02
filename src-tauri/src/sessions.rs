@@ -58,6 +58,8 @@ pub struct RawSession {
     pub provider: &'static str,
     pub id: String,
     pub cwd: String,
+    /// Without its folder, a session can be read but not continued.
+    pub cwd_exists: bool,
     pub file: PathBuf,
     pub modified_ms: u64,
     pub subagent_modified_ms: Option<u64>,
@@ -138,6 +140,7 @@ fn read_claude(claude_projects: &Path, cwds: &[String], reach: Reach) -> Found {
             Some(RawSession {
                 provider: "claude-code",
                 id: file.file_stem()?.to_string_lossy().into_owned(),
+                cwd_exists: Path::new(&cwd).is_dir(),
                 cwd,
                 modified_ms: millis(modified),
                 subagent_modified_ms: latest_subagent(&file).map(millis),
@@ -311,6 +314,7 @@ mod tests {
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].id, "abc");
         assert!(sessions[0].subagent_modified_ms.is_some());
+        assert!(sessions[0].cwd_exists);
     }
 
     #[test]

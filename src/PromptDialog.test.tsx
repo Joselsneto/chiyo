@@ -10,7 +10,7 @@ const PROMPT = '--version "quoted" $(whoami)\nsecond line';
 const send = vi.fn<(prompt: string) => Promise<void>>();
 const onClose = vi.fn();
 const onSent = vi.fn();
-const prompting = { key: "s1", title: "Create level", hint: "Your answer", message: "Ok?", send };
+const prompting = { key: "s1", title: "Create level", hint: "Your answer", send };
 let root: Root;
 
 const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
@@ -78,8 +78,4 @@ it("brings back what was written if it was closed by accident", async () => {
   await act(async () => root.unmount());
   await open();
   expect(textarea().value).toBe(PROMPT);
-});
-
-it("shows what is being answered", () => {
-  expect(find(".message").textContent).toBe("Ok?");
 });

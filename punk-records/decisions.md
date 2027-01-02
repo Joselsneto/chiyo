@@ -11,5 +11,7 @@
 - **CI on Linux, not macOS:** GitHub can run out of macOS machines, and then a job fails without
   ever running. In exchange, CI does not see problems that only happen on macOS: `pnpm check` and
   the real app on a Mac are what cover those.
+- **One way to open a session:** a dialog over the board, from the waiting list or from a card. Inside
+  the card there is only the width of a column. It also replaced the form for replies.
 - **"Verified" is a label plus a commit status:** the label alone outlives new commits, and GitHub
   does not say reliably when a commit was pushed. A commit status belongs to one commit.

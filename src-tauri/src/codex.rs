@@ -72,6 +72,7 @@ pub fn read<'a>(
         Some(RawSession {
             provider: "codex",
             id: meta.id,
+            cwd_exists: Path::new(&meta.cwd).is_dir(),
             cwd: meta.cwd,
             modified_ms: millis(modified),
             subagent_modified_ms: None,

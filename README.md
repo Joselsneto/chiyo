@@ -62,14 +62,23 @@ folder. The agent keeps working even if you close Chiyo, and shows up on the boa
 - In a git repository, Claude Code makes its changes in a separate worktree, not in your copy.
 - The first time in a folder, run `claude` there once and accept the trust prompt.
 
-**Reply**, on a session that is waiting for you, shows what the agent last said and sends it your
-answer, in the same conversation.
+**Open**, or a click on any session in a project's card, shows its conversation from where it stopped:
+what you asked, what the agent answered and, in short form, what it did. What you write below goes on in
+the same conversation, and the answer shows up there.
 
-- It is not offered while the session is open in a terminal or in another app: that window would not
-  notice the answer, and the conversation would split in two. Answer it there.
-- Claude Code does not always record the question it is asking. When it does not, Chiyo sends you to
-  the terminal, because the agent would not remember what your answer was about.
-- Answering a permission request with text cancels that action. Only the terminal can allow it.
+When a session cannot be continued from Chiyo, you can still read it, and the reason takes the place of
+the field:
+
+- It is open in a terminal or in another app. That window would not notice your prompt, and the
+  conversation would split in two.
+- Claude Code did not record the question it is asking. The agent would not remember what your answer
+  was about, so answer it in the terminal.
+- The folder it worked in was deleted.
+- It is a Codex session.
+
+Answering a permission request with text cancels that action. Only the terminal can allow it.
+
+Texts longer than 12,000 characters are cut, and the screen says so.
 
 Chiyo itself never changes a project's files or a session's.
 

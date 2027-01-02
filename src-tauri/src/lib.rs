@@ -3,6 +3,7 @@
 
 mod claude;
 mod codex;
+mod conversation;
 #[cfg(target_os = "macos")]
 mod menu_bar;
 mod projects;
@@ -10,6 +11,7 @@ mod pull_requests;
 mod sessions;
 mod shell;
 
+use conversation::Page;
 use projects::Project;
 use sessions::{Found, RawSession};
 use tauri::{AppHandle, Manager};
@@ -54,6 +56,15 @@ fn read_tail(file: std::path::PathBuf) -> Result<Vec<String>, String> {
 #[tauri::command(async)]
 fn read_further(file: std::path::PathBuf) -> Result<Vec<String>, String> {
     sessions::read_further(&file)
+}
+
+#[tauri::command(async)]
+fn read_page(
+    file: std::path::PathBuf,
+    after: Option<u64>,
+    before: Option<u64>,
+) -> Result<Page, String> {
+    conversation::read_page(&file, after, before).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -116,6 +127,7 @@ pub fn run() {
             read_history,
             read_tail,
             read_further,
+            read_page,
             read_claude_agents,
             start_claude_session,
             stop_claude_session,
