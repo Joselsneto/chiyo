@@ -88,10 +88,9 @@ pub fn run() {
     let builder = builder
         .setup(|app| Ok(menu_bar::setup(app)?))
         .on_window_event(|window, event| {
-            // Closing only hides it: the page keeps reading, and the menu bar keeps the count.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                menu_bar::close_window(window);
             }
         });
     builder

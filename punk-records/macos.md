@@ -9,3 +9,5 @@
   `tauri.conf.json`. `document.visibilityState` is also `hidden` when other windows cover it.
 - Agents usually cannot capture the screen or click (`screencapture` and `osascript` are denied). To
   test the real app, make a throwaway build with another `identifier` that drives its own window.
+- Hiding a window in full screen leaves a black screen. Leave full screen first and hide it only
+  after the animation: hidden earlier, macOS shows it again.
