@@ -1,18 +1,28 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { backend } from "./backend";
-import type { Project } from "./domain/types";
 
 /** Kept after closing, so an accidental Esc does not lose what was written. */
 const drafts = new Map<string, string>();
 
-export function NewSession(props: {
-  project: Project;
+export interface Prompting {
+  /** What the draft belongs to. */
+  key: string;
+  title: string;
+  hint: string;
+  /** What is being answered, if anything. */
+  message?: string | null;
+  /** Throws the reason in plain language if it was not sent. */
+  send: (prompt: string) => Promise<void>;
+}
+
+export function PromptDialog(props: {
+  prompting: Prompting;
   onClose: () => void;
-  onStarted: () => void;
+  onSent: () => void;
 }) {
-  const { project, onClose, onStarted } = props;
+  const { prompting, onClose, onSent } = props;
+  const { key, title, hint, message } = prompting;
   const dialog = useRef<HTMLDialogElement>(null);
-  const [prompt, setPrompt] = useState(drafts.get(project.path) ?? "");
+  const [prompt, setPrompt] = useState(drafts.get(key) ?? "");
   const [sending, setSending] = useState(false);
   // Two fast clicks can both come before the screen updates, and each would start an agent.
   const isSending = useRef(false);
@@ -22,7 +32,7 @@ export function NewSession(props: {
   useEffect(() => dialog.current?.showModal(), []);
 
   const write = (text: string) => {
-    drafts.set(project.path, text);
+    drafts.set(key, text);
     setPrompt(text);
   };
 
@@ -33,9 +43,9 @@ export function NewSession(props: {
     setSending(true);
     setError(null);
     try {
-      await backend.startSession(project.path, prompt);
-      drafts.delete(project.path);
-      onStarted();
+      await prompting.send(prompt);
+      drafts.delete(key);
+      onSent();
     } catch (cause) {
       setError(String(cause));
       setSending(false);
@@ -52,22 +62,21 @@ export function NewSession(props: {
   return (
     <dialog
       ref={dialog}
-      aria-labelledby="new-session-title"
+      aria-labelledby="prompt-title"
       // Closing while it is being sent would hide whether it worked.
       onCancel={(event) => sending && event.preventDefault()}
       onClose={onClose}
     >
       <form onSubmit={(event) => void send(event)}>
-        <h2 id="new-session-title">New session in {project.name}</h2>
-        <label className="muted" htmlFor="new-session-prompt">
-          {backend.newSessionProvider} runs it in the background, with the permissions you already
-          set for it.
+        <h2 id="prompt-title">{title}</h2>
+        {message && <p className="message">{message}</p>}
+        <label className="muted" htmlFor="prompt">
+          {hint}
         </label>
         <textarea
-          id="new-session-prompt"
+          id="prompt"
           rows={7}
           autoFocus
-          placeholder="What should it do?"
           value={prompt}
           readOnly={sending}
           onChange={(event) => write(event.target.value)}

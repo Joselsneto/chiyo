@@ -41,6 +41,7 @@ export function parseSession(raw: RawSession, now: number): Session | null {
     branch,
     lastActivity: raw.modifiedMs,
     resumeCommand: `cd ${shellQuote(raw.cwd)} && codex resume ${raw.id}`,
+    reply: null,
   };
 }
 

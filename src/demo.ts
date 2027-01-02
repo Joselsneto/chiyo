@@ -17,7 +17,17 @@ interface DemoProject {
   notice?: string;
 }
 
-const CODEX: Partial<Session> = { provider: "Codex", resumeCommand: "codex resume example" };
+const CODEX: Partial<Session> = {
+  provider: "Codex",
+  resumeCommand: "codex resume example",
+  reply: null,
+};
+
+const LAST_MESSAGE: Partial<Record<Session["state"], string>> = {
+  question:
+    "Level 12 is the first one most players get stuck on.\n\nHow many hints should it give?\n- One, after 2 minutes\n- Three, one at a time",
+  permission: "The photos need it to be resized.\n\nBash: pnpm add sharp",
+};
 
 const DEMO: Record<string, DemoProject> = {
   "plant-catalog": {
@@ -39,7 +49,10 @@ const DEMO: Record<string, DemoProject> = {
     prs: [[8, "refactor(ocr): split out image reading", 4, { checks: "running" }]],
   },
   "workshop-site": {
-    sessions: [["stalled", "Replace the contact form", 34]],
+    sessions: [
+      ["finished", "Translate the opening hours", 3, { reply: "open-elsewhere" }],
+      ["stalled", "Replace the contact form", 34],
+    ],
   },
   "caption-generator": { notice: "No GitHub repository" },
 };
@@ -55,7 +68,7 @@ export const demoBackend: Backend = {
     projects = projects.filter((project) => project.path !== path);
     return projects;
   },
-  liveStates: async () => new Map(),
+  liveSessions: async () => null,
   sessions: async (path) =>
     (demoOf(path).sessions ?? []).map(([state, title, minutesAgo, over], index) => ({
       id: `${path}-${index}`,
@@ -65,6 +78,7 @@ export const demoBackend: Backend = {
       branch: null,
       lastActivity: OPENED_AT - minutesAgo * MINUTE,
       resumeCommand: `cd '${path}' && claude --resume example`,
+      reply: { id: `${index}`, cwd: path, lastMessage: LAST_MESSAGE[state] ?? null },
       ...over,
     })),
   newSessionProvider: "Claude Code",
@@ -75,6 +89,12 @@ export const demoBackend: Backend = {
     }
     const minutesAgo = (OPENED_AT - Date.now()) / MINUTE;
     demo.sessions = [...(demo.sessions ?? []), ["working", prompt, minutesAgo]];
+  },
+  async reply({ id, cwd }) {
+    const session = demoOf(cwd).sessions?.[Number(id)];
+    if (!session) return;
+    session[0] = "working";
+    session[2] = (OPENED_AT - Date.now()) / MINUTE;
   },
   async pullRequests(path) {
     const { prs = [], notice } = demoOf(path);

@@ -2,10 +2,28 @@
 //! Chiyo itself never writes to the project or to the session.
 
 use crate::shell;
+use std::path::Path;
 
 /// The agent runs in the background, so it outlives Chiyo.
 pub fn start(project: &str, prompt: &str) -> Result<(), String> {
-    let output = shell::run_as_person("claude", &arguments(prompt), project).map_err(|error| {
+    send(project, &["--bg", "--", prompt]).map(|_| ())
+}
+
+/// Returns what Claude Code printed, which says which session got the prompt.
+/// Any other option would make it answer in a copy of the session.
+pub fn resume(cwd: &str, id: &str, prompt: &str) -> Result<String, String> {
+    send(cwd, &["--bg", "--resume", id, "--", prompt])
+}
+
+/// Ends the process of a session. The conversation stays, ready to be continued.
+pub fn stop(home: &Path, id: &str) -> Result<(), String> {
+    let output = shell::run("claude", &["stop", id], &home.to_string_lossy())?;
+    answer(output).map(|_| ())
+}
+
+/// The prompt comes after `--`, so it is text even when it looks like an option.
+fn send(cwd: &str, args: &[&str]) -> Result<String, String> {
+    let output = shell::run_as_person("claude", args, cwd).map_err(|error| {
         if error.ends_with(shell::TOO_SLOW) {
             // It may have started anyway, and sending again could start two agents.
             format!("{error}. Check the board before sending again.")
@@ -13,16 +31,15 @@ pub fn start(project: &str, prompt: &str) -> Result<(), String> {
             error
         }
     })?;
+    answer(output)
+}
+
+fn answer(output: shell::Output) -> Result<String, String> {
     if output.ok {
-        Ok(())
+        Ok(output.stdout)
     } else {
         Err(output.stderr.trim().to_string())
     }
-}
-
-/// Anything after `--` is text, even when it looks like an option.
-fn arguments(prompt: &str) -> [&str; 3] {
-    ["--bg", "--", prompt]
 }
 
 #[cfg(test)]
@@ -36,9 +53,8 @@ mod tests {
             "it's \"quoted\" and\nhas two lines",
             "$(touch /tmp/pwned) `id` ; rm -rf x && echo $HOME",
         ] {
-            let mut command = vec!["%s|"];
-            command.extend(arguments(prompt));
-            let output = shell::run_as_person("printf", &command, "/").unwrap();
+            let args = ["%s|", "--bg", "--", prompt];
+            let output = shell::run_as_person("printf", &args, "/").unwrap();
             assert_eq!(output.stdout, format!("--bg|--|{prompt}|"));
         }
     }

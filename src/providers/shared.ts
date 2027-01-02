@@ -18,6 +18,16 @@ export interface RawSession {
  */
 export type LiveStates = ReadonlyMap<string, SessionState>;
 
+export interface LiveSessions {
+  states: LiveStates;
+  /** Running on their own, without belonging to a window. */
+  background: ReadonlySet<string>;
+  /** Stopped on a question or a permission request. */
+  waiting: ReadonlySet<string>;
+  /** Running in a terminal or another app, which would not notice an answer sent from here. */
+  openElsewhere: ReadonlySet<string>;
+}
+
 /** Silence longer than this, in the middle of a task, is treated as stalled. */
 export const STALLED_AFTER_MS = 10 * 60 * 1000;
 

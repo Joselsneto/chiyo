@@ -24,6 +24,20 @@ export interface Session {
   lastActivity: number;
   /** Command to resume the session in the terminal. */
   resumeCommand: string;
+  /**
+   * Where to send an answer. Null if it cannot take one now, or its provider never does.
+   * - open-elsewhere: only the window that has it open can answer it
+   * - terminal-only: what it asks for is not known, and it would forget it
+   */
+  reply: Reply | "open-elsewhere" | "terminal-only" | null;
+}
+
+/** What the provider needs to continue a session, and the person to answer it. */
+export interface Reply {
+  id: string;
+  cwd: string;
+  /** What the agent last said or asked for. */
+  lastMessage: string | null;
 }
 
 /** Sessions the person has already seen: the session's id and its last activity at that moment. */

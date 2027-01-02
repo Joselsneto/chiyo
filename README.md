@@ -3,8 +3,8 @@
 See every project and AI agent you run, on one screen.
 
 A lightweight desktop app that brings together the GitHub PRs and the Claude Code and Codex sessions
-of all your projects, with whatever is waiting for you at the top, and starts new Claude Code
-sessions. Everything is read on your own computer.
+of all your projects, with whatever is waiting for you at the top, and lets you start and answer Claude
+Code sessions. Everything is read on your own computer.
 
 ## Getting started
 
@@ -36,7 +36,7 @@ To install it as a regular app, run `pnpm build:app` and drag
 
 **Dismiss** takes a session you have already seen off the board until it has new activity.
 
-## Starting a session
+## Starting and answering sessions
 
 **New session**, on a project's card, hands what you write to `claude --bg` in that project's
 folder. The agent keeps working even if you close Chiyo, and shows up on the board like any other.
@@ -45,6 +45,15 @@ folder. The agent keeps working even if you close Chiyo, and shows up on the boa
   given, use **Copy command** and answer it in the terminal.
 - In a git repository, Claude Code makes its changes in a separate worktree, not in your copy.
 - The first time in a folder, run `claude` there once and accept the trust prompt.
+
+**Reply**, on a session that is waiting for you, shows what the agent last said and sends it your
+answer, in the same conversation.
+
+- It is not offered while the session is open in a terminal or in another app: that window would not
+  notice the answer, and the conversation would split in two. Answer it there.
+- Claude Code does not always record the question it is asking. When it does not, Chiyo sends you to
+  the terminal, because the agent would not remember what your answer was about.
+- Answering a permission request with text cancels that action. Only the terminal can allow it.
 
 Chiyo itself never changes a project's files or a session's.
 

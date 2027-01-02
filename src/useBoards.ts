@@ -3,7 +3,7 @@ import { backend } from "./backend";
 import { dismiss } from "./domain/dismissed";
 import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
-import type { LiveStates } from "./providers";
+import type { LiveSessions } from "./providers";
 
 const SESSIONS_EVERY_MS = 5_000;
 /** GitHub limits calls per hour, so PRs are read less often. */
@@ -31,7 +31,7 @@ export function useBoards() {
     reading.current = true;
     try {
       const startedAt = Date.now();
-      const live = await backend.liveStates();
+      const live = await backend.liveSessions();
       await Promise.all(
         list.map(async ({ path }) => {
           const next = await readProject(path, startedAt, live, cache.current[path], force);
@@ -97,7 +97,7 @@ export function useBoards() {
 async function readProject(
   path: string,
   now: number,
-  live: LiveStates,
+  live: LiveSessions | null,
   previous: Reading | undefined,
   force: boolean,
 ): Promise<Reading> {
