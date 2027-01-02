@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { backend } from "./backend";
 import { activeRun, EMPTY_RECORD, type Agent, type FactoryRecord } from "./domain/factory";
 import { drawn } from "./domain/factory-drawing";
+import { GO_ON } from "./domain/factory-prompt";
 import { keepFactories } from "./factories";
 import type { Message, Session, SessionState } from "./domain/types";
 
@@ -12,6 +13,7 @@ const save = vi.spyOn(backend, "saveFactory");
 const load = vi.spyOn(backend, "loadFactory");
 const conversation = vi.spyOn(backend, "conversation");
 const sessions = vi.spyOn(backend, "sessions");
+const reply = vi.spyOn(backend, "reply");
 
 /** What is on the disk, by project. */
 let disk: Record<string, FactoryRecord>;
@@ -77,6 +79,7 @@ beforeEach(() => {
   });
   stop.mockReset().mockResolvedValue();
   sessions.mockReset().mockResolvedValue([]);
+  reply.mockReset().mockResolvedValue();
   conversation.mockReset().mockResolvedValue({
     messages: [{ id: "1", from: "agent", text: "Done", endsTurn: true }],
     start: 0,
@@ -297,6 +300,16 @@ it("shows a new result to the person before it moves on", async () => {
   expect(start.mock.lastCall?.[1]).toContain("Better");
 });
 
+it("shows a new result to the person even if another Chiyo saw it first", async () => {
+  const better = session("s1", "finished", 0);
+  const { factory, pass } = await passing(better, { text: "Better" });
+  await (await open()).see(better);
+  expect(disk[PATH]!.runs[0]!.steps).toMatchObject([{ state: "approval", result: "Better" }]);
+  await expect(pass()).rejects.toContain("new result");
+  expect(statesIn(factory.control().record)).toEqual(["A approval"]);
+  expect(log.filter((entry) => entry.startsWith("start"))).toEqual([]);
+});
+
 it("does not pass on what it cannot check", async () => {
   const { factory, pass } = await passing(session("s1", "finished", 0));
   const live = vi.spyOn(backend, "liveSessions").mockResolvedValueOnce(null);
@@ -358,4 +371,85 @@ it("talks to one agent alone, and remembers the conversation", async () => {
   expect(start).toHaveBeenCalledExactlyOnceWith(PATH, "B: How is it going?\n\nDo B.", {});
   expect(disk[PATH]).toMatchObject({ chats: { B: "s1" }, runs: [] });
   await expect(factory.control().talk("gone", "Hi")).rejects.toContain("no longer exists");
+});
+
+/** A run whose only agent hit a limit that ended long enough ago, before it is noticed. */
+async function limited(over: Partial<Session> = {}) {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  const startedAt = disk[PATH]!.runs[0]!.startedAt;
+  const stuck: Session = {
+    ...session("s1", "question"),
+    limit: { text: "Limit reached", endsAt: startedAt + 1000 },
+    reply: { id: "s1-whole", cwd: PATH },
+    ...over,
+  };
+  sessions.mockResolvedValue([stuck]);
+  return { factory, stuck, after: (ms: number) => factory.move(PATH, [stuck], startedAt + ms) };
+}
+
+it("continues the same conversation after a usage limit, once", async () => {
+  const { factory, after } = await limited();
+  await after(2000);
+  expect(statesIn(disk[PATH]!)).toEqual(["A paused"]);
+  expect(reply).not.toHaveBeenCalled();
+  await Promise.all([after(62_000), after(62_000)]);
+  await flush();
+  expect(reply).toHaveBeenCalledExactlyOnceWith({ id: "s1-whole", cwd: PATH }, GO_ON);
+  expect(start).toHaveBeenCalledOnce();
+  expect(log.slice(-2)).toEqual(["saved A starting", "saved A working"]);
+  expect(factory.control().error).toBeNull();
+});
+
+it("two Chiyos open continue it once", async () => {
+  const { after, stuck } = await limited();
+  const other = await open();
+  await Promise.all([after(70_000), other.move(PATH, [stuck], Date.now() + 70_000)]);
+  await flush();
+  expect(reply).toHaveBeenCalledOnce();
+});
+
+it("trying again never stops an agent that another Chiyo already put back to work", async () => {
+  const { factory, after } = await limited();
+  await after(2000);
+  const other = await open();
+  await after(70_000);
+  await flush();
+  const { id } = other.control().record.runs[0]!.steps[0]!;
+  expect(statesIn(other.control().record)).toEqual(["A paused"]);
+  await expect(other.control().decide(id, { kind: "retry" })).rejects.toContain("no longer waiting");
+  expect(stop).not.toHaveBeenCalled();
+  expect(statesIn(factory.control().record)).toEqual(["A working"]);
+});
+
+it("does not send anything if it already went on", async () => {
+  const { after, stuck } = await limited();
+  sessions.mockResolvedValue([{ ...stuck, state: "working" }]);
+  await after(70_000);
+  await flush();
+  expect(reply).not.toHaveBeenCalled();
+  expect(statesIn(disk[PATH]!)).toEqual(["A working"]);
+});
+
+it.each([
+  ["its conversation is open elsewhere", { reply: "open-elsewhere" as const }, null],
+  ["the computer refuses", {}, "no answer"],
+])("asks the person when it cannot go on because %s", async (_, over, refusal) => {
+  const { factory, after } = await limited(over);
+  if (refusal) reply.mockRejectedValue(refusal);
+  await after(70_000);
+  await flush();
+  await after(140_000);
+  await flush();
+  expect(reply).toHaveBeenCalledTimes(refusal ? 1 : 0);
+  const [step] = factory.control().record.runs[0]!.steps;
+  expect(step).toMatchObject({ state: "failed", error: refusal ?? expect.stringContaining("cannot continue") });
+});
+
+it("stopping a paused run ends the agent that waits for the limit", async () => {
+  const { factory, after } = await limited();
+  await after(2000);
+  await factory.control().stop();
+  expect(stop).toHaveBeenCalledExactlyOnceWith("s1-whole");
 });

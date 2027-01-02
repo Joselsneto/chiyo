@@ -189,6 +189,23 @@ describe("a factory's run on the board", () => {
     expect(items).toMatchObject([{ id: "session-s1", status: "waiting", title: "A: Add music now" }]);
   });
 
+  it("a usage limit is not for the person to solve, until the run does not know when it ends", () => {
+    const limit = { text: "You've hit your limit", endsAt: NOW };
+    const sessions = [session({ state: "question", limit })];
+    const paused = board(sessions, runOf(["paused", "s1", { resumesAt: NOW }]));
+    expect(paused.items).toMatchObject([{ id: "step-0", status: "working" }]);
+    expect(paused.items[0]?.reason).toMatch(/^Paused by the usage limit until .*\d\d:\d\d$/);
+    expect(board(sessions, runOf(["working", "s1"])).status).toBe("waiting");
+  });
+
+  it.each(["starting", "working"] as const)("does not call the person when an agent goes on: %s", (state) => {
+    const limit = { text: "You've hit your limit", endsAt: NOW };
+    const run = runOf([state, "s1", { startedAt: NOW - 1000 }]);
+    const { items, sessions } = board([session({ state: "question", limit })], run);
+    expect(items).toMatchObject([{ status: "working", reason: "Claude Code working" }]);
+    expect(sessions).toMatchObject([{ state: "working" }]);
+  });
+
   it("is working while a session does not show up yet", () => {
     expect(board([], runOf(["starting", null])).status).toBe("working");
     expect(board([], runOf(["working", "s1"])).status).toBe("working");

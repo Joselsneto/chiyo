@@ -5,7 +5,7 @@ import { CopyCommand } from "./CopyCommand";
 import { timeAgo } from "./domain/time";
 import type { NoReply, Session } from "./domain/types";
 import { PromptForm, useStayOpenWhile, usePrompt } from "./PromptForm";
-import { STATE_LABEL } from "./SessionHistory";
+import { stateLabel } from "./SessionHistory";
 import { useConversation } from "./useConversation";
 
 /** Why a session cannot be continued from here, and whether the terminal can do it. */
@@ -96,7 +96,7 @@ export function SessionDialog(props: {
         <div>
           <h2 id="session-title">{title}</h2>
           <p className="reason">
-            {provider}, {STATE_LABEL[state]}, {timeAgo(lastActivity, now)}
+            {provider}, {stateLabel(session)}, {timeAgo(lastActivity, now)}
           </p>
           {branch && <p className="reason branch">{branch}</p>}
         </div>

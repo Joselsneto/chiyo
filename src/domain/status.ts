@@ -1,4 +1,5 @@
 import { activeRun, sessionOf, type Run, type Step } from "./factory";
+import { timeOfDay } from "./time";
 import { toTitle } from "./title";
 import type {
   Dismissed,
@@ -14,6 +15,9 @@ import type {
 /** A session with no news for longer than this no longer counts as pending. */
 export const SESSION_RELEVANT_MS = 24 * 60 * 60 * 1000;
 
+/** A session that Chiyo continued takes a moment to look like it. */
+const GOING_ON_MS = 60_000;
+
 const PRIORITY: Record<Status, number> = { waiting: 0, problem: 1, working: 2, idle: 3 };
 
 export function buildBoard(
@@ -27,7 +31,7 @@ export function buildBoard(
   /** Of the project's factory, most recent first. */
   runs: Run[] = [],
 ): ProjectBoard {
-  const sessions = read.map((session) => namedByRun(session, runs));
+  const sessions = read.map((session) => asInRun(session, runs, now));
   const [run] = runs;
   const shown = sessions.filter((session) => !isCovered(session, runs));
   const inRun = shown.filter((session) => run && stepOf(session, run));
@@ -132,7 +136,7 @@ function stepItems(runs: Run[], sessions: Session[]): Item[] {
 }
 
 function stepVerdict(
-  { state, error }: Step,
+  { state, error, resumesAt }: Step,
   hasSession: boolean,
 ): Pick<Item, "status" | "reason"> | null {
   switch (state) {
@@ -142,6 +146,12 @@ function stepVerdict(
       return { status: "waiting", reason: "Choose where its result goes" };
     case "failed":
       return { status: "waiting", reason: toTitle(`Could not finish: ${error}`) };
+    case "paused":
+      // It is not for the person to solve, and goes on without them.
+      return {
+        status: "working",
+        reason: `Paused by the usage limit until ${timeOfDay(resumesAt ?? 0)}`,
+      };
     case "starting":
     case "working":
       return hasSession ? null : { status: "working", reason: "Starting" };
@@ -156,11 +166,21 @@ const stepTitle = ({ task, factory }: Run, { agentId }: Step) =>
 const stepOf = (session: Session, { steps }: Run) =>
   steps.find((step) => sessionOf(step, [session]) !== null);
 
-/** What the agent got is long. The title says only who it is and the task. */
-function namedByRun(session: Session, runs: Run[]): Session {
+/**
+ * What the agent got is long. The title says only who it is and the task. And one that just went on
+ * after a usage limit still looks stopped by it, which would call the person for nothing.
+ */
+function asInRun(session: Session, runs: Run[], now: number): Session {
   for (const run of runs) {
     const step = stepOf(session, run);
-    if (step) return { ...session, title: stepTitle(run, step) };
+    if (!step) continue;
+    const isAtWork = step.state === "starting" || step.state === "working";
+    const isGoingOn = isAtWork && session.limit && now - (step.startedAt ?? 0) < GOING_ON_MS;
+    return {
+      ...session,
+      title: stepTitle(run, step),
+      ...(isGoingOn && { state: "working", limit: undefined }),
+    };
   }
   return session;
 }
@@ -170,9 +190,11 @@ function namedByRun(session: Session, runs: Run[]): Session {
  * that got to its end is for them.
  */
 function isCovered(session: Session, runs: Run[]): boolean {
-  if (session.state !== "finished" && session.state !== "stalled") return false;
+  const isOver = session.state === "finished" || session.state === "stalled";
   return runs.some((run) => {
     const step = stepOf(session, run);
+    // A limit that the run knows about is not a question for the person.
+    if (!isOver && !(session.limit && step?.state !== "working")) return false;
     const last = [...run.steps].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
     return step !== undefined && (run.endedAt === null || run.stopped || step !== last);
   });

@@ -2,6 +2,7 @@ import {
   forwardBelts,
   isSameOutcome,
   outcomesOf,
+  pausedUntil,
   problemIn,
   reaches,
   readOutcome,
@@ -25,6 +26,8 @@ export const MAX_TIMES = 3;
 const MISSING_MS = 60_000;
 /** The last words of a session take a moment to reach its file. */
 const QUIET_MS = 30_000;
+/** Clocks differ, and a session may go on by itself when its limit ends. */
+const AFTER_LIMIT_MS = 60_000;
 
 export function newRun(
   { id, path }: Pick<Run, "id" | "path">,
@@ -68,20 +71,40 @@ export interface Seen {
 export function advance(run: Run, seen: Seen[], now: number): Run {
   if (run.endedAt !== null) return run;
   return startReady(
-    seen.reduce((next, one) => observe(next, one, now), run),
+    resumeDue(
+      seen.reduce((next, one) => observe(next, one, now), run),
+      now,
+    ),
     now,
   );
 }
 
+/** Each goes on in the session it has, so that what it already did is not lost. */
+function resumeDue(run: Run, now: number): Run {
+  const isDue = ({ state, resumesAt }: Step) =>
+    state === "paused" && now >= (resumesAt ?? 0) + AFTER_LIMIT_MS;
+  return {
+    ...run,
+    steps: run.steps.map((step) =>
+      isDue(step)
+        ? { ...step, state: "starting", error: null, resumesAt: null, startedAt: now }
+        : step,
+    ),
+  };
+}
+
 export function decide(run: Run, stepId: string, decision: Decision, now: number): Run {
   const step = run.steps.find(({ id }) => id === stepId);
-  if (run.endedAt !== null || !step || !isWaitingForPerson(step)) {
+  if (run.endedAt !== null || !step || !canDecide(step)) {
     throw "This agent is no longer waiting for you.";
   }
   if (decision.kind === "retry") {
-    return startReady(put(run, { ...newStep(run, step.agentId, step.from), id: step.id }), now);
+    const again = { ...newStep(run, step.agentId, step.from), id: step.id };
+    return startReady(put(run, again), now, step.id);
   }
-  if (step.state === "failed") return startReady(put(run, { ...step, state: "done" }), now);
+  if (step.state === "failed" || step.state === "paused") {
+    return startReady(put(run, { ...step, state: "done" }), now);
+  }
 
   const outcomes = outcomesOf(run.factory, step.agentId);
   const outcome = outcomes.find((one) => isSameOutcome(one, decision.outcome ?? "")) ?? null;
@@ -112,13 +135,14 @@ export function reopened(run: Run): Run {
     );
 }
 
-export const isWaitingForPerson = ({ state }: Step) =>
-  state === "approval" || state === "choice" || state === "failed";
+/** It is not at work. All but the ones that a usage limit paused wait for the person. */
+export const canDecide = ({ state }: Step) =>
+  state === "approval" || state === "choice" || state === "failed" || state === "paused";
 
 /** Takes note of what a step's session did. The person may also have answered it there. */
 function observe(run: Run, { stepId, session, last }: Seen, now: number): Run {
   const step = run.steps.find(({ id }) => id === stepId);
-  const isOver = !step || (step.state !== "working" && !isWaitingForPerson(step));
+  const isOver = !step || (step.state !== "working" && !canDecide(step));
   // It may have moved on, or started again in another session, since it was seen.
   if (isOver || !step.sessionId || (session && !session.id.startsWith(step.sessionId))) return run;
   if (!session) {
@@ -132,8 +156,17 @@ function observe(run: Run, { stepId, session, last }: Seen, now: number): Run {
   if (session.state === "stalled") {
     return put(run, { ...found, state: "failed", error: "It went quiet before finishing.", endedAt });
   }
+  const { limit } = session;
+  if (limit && session.state !== "working") {
+    const { text: error, endsAt: resumesAt } = limit;
+    // One that was over before it went on again says nothing new.
+    if (resumesAt > (step.startedAt ?? 0)) {
+      return put(run, { ...found, state: "paused", error, resumesAt, endedAt });
+    }
+    if (step.state === "failed") return run;
+  }
   if (session.state !== "finished") {
-    return put(run, { ...found, state: "working", error: null, endedAt: null });
+    return put(run, { ...found, state: "working", error: null, resumesAt: null, endedAt: null });
   }
   if (endedAt <= (step.endedAt ?? 0)) return run;
   if (!last?.endsTurn) {
@@ -179,8 +212,11 @@ function deliver(run: Run, step: Step, now: number): Run {
   return next;
 }
 
-/** Starts every agent that nothing else can still deliver to. Ends the run if nothing is left. */
-function startReady(run: Run, now: number): Run {
+/**
+ * Starts every agent that nothing else can still deliver to. Ends the run if nothing is left.
+ * While a usage limit holds the run, only the one the person wants to try starts.
+ */
+function startReady(run: Run, now: number, tried?: string): Run {
   const open = run.steps.filter(({ state }) => state !== "done");
   if (open.length === 0) return { ...run, endedAt: now };
   const starts = run.steps.filter(({ from }) => from.length === 0);
@@ -188,7 +224,9 @@ function startReady(run: Run, now: number): Run {
     run.factory,
     starts.map(({ agentId }) => agentId),
   );
+  const isPaused = pausedUntil(run) !== null;
   const isHeld = (step: Step) =>
+    (isPaused && step.id !== tried) ||
     open.some((other) => other !== step && reaches(forward, other.agentId, step.agentId));
   return {
     ...run,
@@ -230,6 +268,7 @@ function newStep(run: Run, agentId: string, from: string[]): Step {
     result: null,
     outcome: null,
     error: null,
+    resumesAt: null,
     startedAt: null,
     endedAt: null,
   };

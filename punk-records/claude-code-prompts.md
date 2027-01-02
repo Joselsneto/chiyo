@@ -19,7 +19,11 @@
   session, which then ends with the reason as its only answer. Haiku takes `max` without a warning.
   Each `assistant` line in the file says the `message.model` and `effort` it used.
 - To continue one, use `claude --bg --resume <id>`, with no other option: any option, or a session
-  whose process is alive, makes a copy instead. `claude stop <id>` first avoids the copy.
+  whose process is alive, makes a copy instead. `claude stop <id>` first avoids the copy. It keeps
+  the `--model` and `--settings` the session was started with.
+- To see what it does at a usage limit without reaching one, `--settings` can give one session an
+  `ANTHROPIC_BASE_URL` of a local server that answers 429 with the `anthropic-ratelimit-unified-*`
+  headers, and a made-up `CLAUDE_CODE_OAUTH_TOKEN`.
 - **After `claude stop`, wait before resuming.** If a terminal had it open with `claude attach`, or
   with `claude --resume`, resuming within 0.1 s still made a copy. After 1.5 s it did not. Nothing in
   `claude agents --json` tells that a terminal is attached.

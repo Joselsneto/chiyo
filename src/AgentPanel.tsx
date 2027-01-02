@@ -161,13 +161,15 @@ function StepNow(props: {
   const passOn = (outcomes.length > 0 ? outcomes : [null]).map((one) =>
     decide(passTo(one), { kind: "pass", outcome: one }),
   );
+  const goWithout = decide(isAlone ? "End the run here" : "Go on without it", {
+    kind: "pass",
+    outcome: null,
+  });
   const decisions: Partial<Record<Step["state"], ReactNode>> = {
     approval: passOn,
     choice: passOn,
-    failed: decide(isAlone ? "End the run here" : "Go on without it", {
-      kind: "pass",
-      outcome: null,
-    }),
+    failed: goWithout,
+    paused: goWithout,
   };
   const canDecide = isOver ? undefined : decisions[state];
   return (
@@ -176,7 +178,10 @@ function StepNow(props: {
       {canDecide && state === "approval" && (
         <p>{outcome ? `It says: ${outcome}. You decide.` : "Its result moves on when you say so."}</p>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className={state === "paused" ? undefined : "error"}>{error}</p>}
+      {canDecide && state === "paused" && (
+        <p>It goes on by itself when the limit ends, in the same conversation.</p>
+      )}
       {result && (
         // With the run over, its result is what the person came for.
         <details open={isOver || canDecide !== undefined}>
@@ -192,7 +197,7 @@ function StepNow(props: {
         {canDecide && decide("Try again", { kind: "retry" })}
         {session && (
           <button type="button" onClick={() => onOpen(session)}>
-            {canDecide && state !== "failed" ? "Ask for a change" : "Open its conversation"}
+            {canDecide && step.result !== null ? "Ask for a change" : "Open its conversation"}
           </button>
         )}
       </div>

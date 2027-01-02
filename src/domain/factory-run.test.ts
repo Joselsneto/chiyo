@@ -16,15 +16,18 @@ function running(drawing: string, over?: Record<string, Partial<Agent>>, startAt
     if (!step) throw new Error(`${name} was not reached`);
     return step;
   };
+  const resumed: string[] = [];
   /** As the one who starts the sessions does. */
   const start = () => {
     for (const step of run.steps) {
-      if (step.state === "starting") run = started(run, step, `session-${step.id}`);
+      if (step.state !== "starting") continue;
+      if (step.sessionId) resumed.push(step.agentId);
+      run = started(run, step, step.sessionId ?? `session-${step.id}`);
     }
   };
   start();
   const session = (name: string, seen: Partial<Session> = {}): Session => ({
-    id: `${stepOf(name).sessionId}-whole`,
+    id: `session-${stepOf(name).id}-whole`,
     provider: "Claude Code",
     state: "finished",
     title: name,
@@ -50,6 +53,13 @@ function running(drawing: string, over?: Record<string, Partial<Agent>>, startAt
   };
   return {
     see,
+    resumed,
+    /** Nothing new happens until then. */
+    wait(until: number) {
+      now = until;
+      run = advance(run, [], now);
+      start();
+    },
     ends: (name: string, text = `${name} did it`, seen: Partial<Session> = {}) =>
       see(name, seen, { text, endsTurn: true }),
     decide(name: string, decision: Parameters<typeof decide>[2]) {
@@ -288,6 +298,127 @@ describe("what needs the person", () => {
     line.ends("B");
     line.decide("A", { kind: "pass", outcome: null });
     expect(line.step("Join")).toMatchObject({ state: "working", from: [line.step("B").id] });
+  });
+});
+
+describe("a usage limit", () => {
+  const HOUR = 60 * MINUTE;
+  const text = "You've hit your 5-hour limit";
+  /** As Claude Code leaves a session that hit one, in the background. */
+  const hits = (endsAt: number) => ({ state: "question", limit: { text, endsAt } }) as const;
+
+  it("pauses the run, which goes on in the same session when it ends", () => {
+    const line = running("A>B");
+    line.see("A", hits(HOUR), null);
+    const { id, sessionId } = line.step("A");
+    expect(line.step("A")).toMatchObject({ state: "paused", resumesAt: HOUR, error: text });
+    line.wait(HOUR);
+    expect(line.step("A").state).toBe("paused");
+    line.wait(HOUR + MINUTE);
+    expect(line.resumed).toEqual(["A"]);
+    expect(line.step("A")).toMatchObject({ id, sessionId, state: "working", resumesAt: null, error: null });
+    line.ends("A");
+    expect(line.working).toEqual(["B"]);
+    expect(line.times("A")).toBe(1);
+  });
+
+  it("holds the agents that did not start, and lets the ones at work finish", () => {
+    const line = running("P>A P>B A>A2 B>B2");
+    line.ends("P");
+    line.see("A", hits(HOUR), null);
+    line.ends("B");
+    expect(line.step("B2").state).toBe("ready");
+    expect(line.working).toEqual([]);
+    line.wait(HOUR + MINUTE);
+    expect(line.working).toEqual(["A", "B2"]);
+  });
+
+  it("goes on with all that it stopped, and only those", () => {
+    const line = running("P>A P>B P>C A>J B>J C>J");
+    line.ends("P");
+    line.see("A", hits(HOUR), null);
+    line.see("B", hits(HOUR), null);
+    line.see("C", {}, { text: "The API is overloaded" });
+    line.wait(HOUR + MINUTE);
+    expect(line.resumed).toEqual(["A", "B"]);
+    line.wait(9 * HOUR);
+    expect(line.step("C")).toMatchObject({ state: "failed", error: "The API is overloaded" });
+    expect(line.resumed).toEqual(["A", "B"]);
+  });
+
+  it("waits for the person when it does not say when it ends", () => {
+    for (const state of ["finished", "question"] as const) {
+      const line = running("A>B");
+      line.see("A", { state }, { text });
+      line.wait(9 * HOUR);
+      expect(line.step("A").state).toBe(state === "finished" ? "failed" : "working");
+      expect(line.resumed).toEqual([]);
+    }
+  });
+
+  it("goes on at once if it ended while Chiyo was closed", () => {
+    const line = running("A>B");
+    line.see("A", hits(HOUR), null);
+    line.change(reopened);
+    line.wait(5 * HOUR);
+    expect(line.resumed).toEqual(["A"]);
+
+    const unseen = running("A>B");
+    unseen.wait(5 * HOUR);
+    unseen.see("A", hits(HOUR), null);
+    expect(unseen.resumed).toEqual(["A"]);
+  });
+
+  it("pauses again at a second limit, and does not mistake the first one for it", () => {
+    const line = running("A>B");
+    line.see("A", hits(HOUR), null);
+    line.wait(HOUR + MINUTE);
+    line.see("A", hits(HOUR), null);
+    expect(line.resumed).toEqual(["A"]);
+    line.see("A", hits(6 * HOUR), null);
+    expect(line.step("A")).toMatchObject({ state: "paused", resumesAt: 6 * HOUR });
+    line.wait(6 * HOUR + MINUTE);
+    expect(line.resumed).toEqual(["A", "A"]);
+  });
+
+  it("does not go on twice if the session did it by itself, or the person did", () => {
+    const line = running("A>B");
+    line.see("A", hits(HOUR), null);
+    line.wait(HOUR);
+    line.see("A", { state: "working" }, null);
+    expect(line.step("A")).toMatchObject({ state: "working", resumesAt: null });
+    line.wait(2 * HOUR);
+    expect(line.resumed).toEqual([]);
+  });
+
+  it("trying again does not wait for it, and leaves the others paused", () => {
+    const line = running("A>dock B>dock");
+    line.see("A", hits(HOUR), null);
+    line.see("B", hits(HOUR), null);
+    line.decide("A", { kind: "retry" });
+    expect(line.working).toEqual(["A"]);
+    expect(line.step("B").state).toBe("paused");
+    line.ends("A");
+    line.decide("B", { kind: "pass", outcome: null });
+    expect(line.run.endedAt).not.toBeNull();
+  });
+
+  it("stops for good when the person stops the run", () => {
+    const line = running("A>B");
+    line.see("A", hits(HOUR), null);
+    line.change((run) => stopped(run, line.now));
+    line.wait(2 * HOUR);
+    expect(line.resumed).toEqual([]);
+  });
+
+  it("says why it could not go on, and does not insist", () => {
+    const line = running("A>B");
+    line.see("A", hits(HOUR), null);
+    line.change((run) => advance(run, [], HOUR + MINUTE));
+    line.change((run) => notStarted(run, line.step("A"), "It is open elsewhere"));
+    line.wait(2 * HOUR);
+    line.see("A", hits(HOUR), null);
+    expect(line.step("A")).toMatchObject({ state: "failed", error: "It is open elsewhere" });
   });
 });
 

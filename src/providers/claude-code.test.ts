@@ -120,6 +120,38 @@ describe("what Claude Code says about running sessions", () => {
   });
 });
 
+describe("a usage limit", () => {
+  /** As 2.1.358 writes it. */
+  const error = (apiError: string, quotaLimits?: object) =>
+    line("assistant", [{ type: "text", text: "You've hit your 5-hour limit" }], {
+      apiError,
+      quotaLimits,
+      error: "rate_limit",
+      isApiErrorMessage: true,
+    });
+  const reached = error("usage_limit_reached", { status: "rejected", resetsAt: 1_798_894_603 });
+  const limit = (...lines: string[]) => parseSession(raw(lines), NOW, NOT_LISTED)?.limit;
+
+  it("says when it ends", () => {
+    expect(limit(prompt("hi"), reached)).toEqual({
+      text: "You've hit your 5-hour limit",
+      endsAt: 1_798_894_603_000,
+    });
+  });
+
+  it("is over once the conversation goes on", () => {
+    expect(limit(reached, prompt("go on"))).toBeUndefined();
+    expect(limit(reached, prompt("go on"), reply("done"))).toBeUndefined();
+  });
+
+  it("is not any other error, or one without a time", () => {
+    expect(limit(error("usage_limit_reached"))).toBeUndefined();
+    expect(limit(error("usage_limit_reached", { resetsAt: null }))).toBeUndefined();
+    expect(limit(error("overloaded", { resetsAt: 1_798_894_603 }))).toBeUndefined();
+    expect(limit(reply("You've hit your 5-hour limit · resets 9:56am"))).toBeUndefined();
+  });
+});
+
 describe("tolerant reading", () => {
   it("ignores broken lines, new types and subagents", () => {
     const session = parseSession(

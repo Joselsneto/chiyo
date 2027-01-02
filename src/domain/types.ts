@@ -24,6 +24,8 @@ export interface Session {
   /** The folder it works in. */
   cwd: string;
   lastActivity: number;
+  /** The usage limit that stopped it, if its provider says when that ends. */
+  limit?: { text: string; endsAt: number };
   /** Command to resume the session in the terminal. */
   resumeCommand: string;
   /** Where to send a prompt, or why it cannot take one now. */

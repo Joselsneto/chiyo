@@ -15,6 +15,7 @@ const step = (id: string, agentId: string, from: string[], over: Partial<Step> =
   result: `Result ${id}`,
   outcome: null,
   error: null,
+  resumesAt: null,
   startedAt: 0,
   endedAt: 0,
   ...over,

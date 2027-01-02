@@ -10,6 +10,9 @@
   and a missing or failed result stops and asks. Nothing is guessed.
 - **A step that may have started is never started again by Chiyo:** two agents doing the same work is
   worse than a run that waits. So "starting" is saved first, and only the person can retry.
+- **A usage limit is the only failure that Chiyo gets over by itself:** it says when it ends, and the
+  run was already started by the person. Chiyo continues the same session instead of starting
+  another: nothing is done twice, and what was done before the limit is not lost.
 - **Nobody waits for a belt that closes a loop:** if loops counted, two builders whose reviewer sends
   work back to both would wait for each other and work one after the other.
 - **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.

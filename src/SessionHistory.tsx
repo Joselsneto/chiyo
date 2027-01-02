@@ -5,13 +5,16 @@ import { timeAgo } from "./domain/time";
 import type { History, ProjectBoard, Session, SessionState } from "./domain/types";
 import type { LiveSessions } from "./providers";
 
-export const STATE_LABEL: Record<SessionState, string> = {
+const STATE_LABEL: Record<SessionState, string> = {
   question: "needs your answer",
   permission: "asks for permission",
   finished: "ended its turn",
   working: "working",
   stalled: "went quiet before finishing",
 };
+
+export const stateLabel = ({ state, limit }: Session): string =>
+  limit ? "stopped by a usage limit" : STATE_LABEL[state];
 
 /** Everything that runs or ran in a project. Mounted only while its card is expanded. */
 export function SessionHistory(props: {
@@ -89,7 +92,7 @@ function Group(props: {
               {session.title}
             </button>
             <span className="reason">
-              {session.provider}, {STATE_LABEL[session.state]}, {timeAgo(session.lastActivity, now)}
+              {session.provider}, {stateLabel(session)}, {timeAgo(session.lastActivity, now)}
             </span>
             {session.branch && <span className="reason branch">{session.branch}</span>}
           </li>

@@ -96,6 +96,8 @@ its part, and its result goes to the next one.
 - An agent with several results on the way waits for all of them. Branches work at the same time.
 - An agent works at most 3 times in a run by itself. Then the run stops and asks you.
 - An agent can also wait for your approval before its result moves on.
+- A usage limit pauses the run, and no other agent starts. About a minute after the limit ends, Chiyo
+  continues the conversations it stopped, where they were. No other failure is tried again by itself.
 - The work goes from agent to agent in the same worktree when there is one line to follow. Branches get
   one worktree each. Agents are told to commit there, and not to push unless your instructions say so.
 - With Chiyo closed, the agents at work finish, but no other starts until you open it again.
