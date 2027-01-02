@@ -155,7 +155,7 @@ export function App() {
                       <span className="project-name">{project.name}</span>
                       <strong>{item.title}</strong>
                       <span className="reason">
-                        {item.reason}, {timeAgo(item.since, now)}
+                        {item.reason.replace(/\.$/, "")}, {timeAgo(item.since, now)}
                         {whereToAnswer(item)}
                       </span>
                     </div>

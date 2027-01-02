@@ -391,6 +391,9 @@ it("says where the work is when it is not in the project's own folder", async ()
   expect(document.querySelector(".last")!.textContent).toContain(
     "The work is on the branches levels and sounds",
   );
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await click(button("Copy the names"));
+  expect(copy).toHaveBeenCalledWith("levels sounds");
 });
 
 it("talks to one agent alone", async () => {

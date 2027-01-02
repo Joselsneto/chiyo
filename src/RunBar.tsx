@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyCommand } from "./CopyCommand";
 import {
   activeRun,
   problemIn,
@@ -98,10 +99,16 @@ function NewRun(props: {
             </button>
           )}
           {branches.length > 0 && (
-            <p>
-              The work is on the {branches.length > 1 ? "branches" : "branch"}{" "}
-              <strong>{new Intl.ListFormat("en").format(branches)}</strong>
-            </p>
+            <>
+              <p>
+                The work is on the {branches.length > 1 ? "branches" : "branch"}{" "}
+                <strong>{new Intl.ListFormat("en").format(branches)}</strong>
+              </p>
+              <CopyCommand
+                command={branches.join(" ")}
+                label={branches.length > 1 ? "Copy the names" : "Copy the name"}
+              />
+            </>
           )}
         </div>
       )}
