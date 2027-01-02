@@ -18,8 +18,10 @@ becomes an issue, not code.
 - `src/backend.ts`: the boundary between the screen and the computer. `src/demo.ts` mimics it.
 - `src-tauri/src/`: reads files and calls `git`, `gh` and `claude`. It does not decide what things mean.
 
-Chiyo only reads other people's projects. It never writes to them or to the sessions.
-No data leaves the computer, apart from the calls to GitHub through `gh`.
+Chiyo itself only reads other people's projects and sessions, and never writes to them. What it can do
+is hand a prompt to the provider's own command line, only when the person sends it, and never with
+looser permissions than the person's own.
+No data leaves the computer, apart from the calls to GitHub through `gh` and those prompts.
 
 ## Commands
 - `pnpm check`: types, lint, tests, build and Rust. The same thing CI runs.

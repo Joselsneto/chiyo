@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { backend, isDemo } from "./backend";
-import type { Item, ProjectBoard, Session, Status } from "./domain/types";
+import type { Item, Project, ProjectBoard, Session, Status } from "./domain/types";
 import { timeAgo } from "./domain/time";
+import { NewSession } from "./NewSession";
 import { useBoards } from "./useBoards";
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -23,6 +24,12 @@ export function App() {
     removeProject,
     dismissSession,
   } = useBoards();
+  const [starting, setStarting] = useState<Project | null>(null);
+  const [started, setStarted] = useState(false);
+  const openNewSession = (project: Project) => {
+    setStarted(false);
+    setStarting(project);
+  };
   const waiting = boards
     .flatMap((board) =>
       board.items
@@ -50,6 +57,24 @@ export function App() {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+
+      {started && (
+        <p className="muted notice" role="status">
+          Sent to {backend.newSessionProvider}. It shows up on the board in a few seconds.
+        </p>
+      )}
+
+      {starting && (
+        <NewSession
+          project={starting}
+          onClose={() => setStarting(null)}
+          onStarted={() => {
+            setStarting(null);
+            setStarted(true);
+            void refresh();
+          }}
+        />
       )}
 
       {isEmpty ? (
@@ -90,6 +115,7 @@ export function App() {
                   key={board.project.path}
                   board={board}
                   now={now}
+                  onNewSession={() => openNewSession(board.project)}
                   onRemove={() => void removeProject(board.project.path)}
                 />
               ))}
@@ -101,8 +127,13 @@ export function App() {
   );
 }
 
-function ProjectCard(props: { board: ProjectBoard; now: number; onRemove: () => void }) {
-  const { board, now, onRemove } = props;
+function ProjectCard(props: {
+  board: ProjectBoard;
+  now: number;
+  onNewSession: () => void;
+  onRemove: () => void;
+}) {
+  const { board, now, onNewSession, onRemove } = props;
   const { project, status, items, lastActivity, githubNotice } = board;
   return (
     <li className="card" data-status={status}>
@@ -121,6 +152,14 @@ function ProjectCard(props: { board: ProjectBoard; now: number; onRemove: () => 
       {githubNotice && <p className="muted">{githubNotice}</p>}
       <footer>
         <span>{lastActivity ? timeAgo(lastActivity, now) : "No recent activity"}</span>
+        <button
+          type="button"
+          className="quiet"
+          aria-label={`New session in ${project.name}`}
+          onClick={onNewSession}
+        >
+          New session
+        </button>
         <button
           type="button"
           className="quiet"

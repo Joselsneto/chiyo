@@ -8,6 +8,9 @@ use std::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// Ends the message of a program stopped by the time limit.
+pub const TOO_SLOW: &str = "took too long to respond";
+const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Output {
     pub ok: bool,
@@ -25,13 +28,42 @@ pub fn run_within(
     args: &[&str],
     cwd: &str,
 ) -> Result<Output, String> {
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .current_dir(cwd)
         .env("PATH", full_path())
         .env("GH_PROMPT_DISABLED", "1")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+        .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+    wait(command, program, timeout)
+}
+
+/// Runs a program as if the person had typed it in their terminal. What it starts keeps running
+/// with this environment, so it gets none of the limits above, and it needs the real PATH:
+/// without it, an agent would not find tools like `node`.
+pub fn run_as_person(program: &str, args: &[&str], cwd: &str) -> Result<Output, String> {
+    let path = terminal_path().map_or_else(full_path, |path| format!("{path}:{}", full_path()));
+    let mut command = Command::new(program);
+    command.args(args).current_dir(cwd).env("PATH", path);
+    wait(command, program, TIMEOUT)
+}
+
+/// Asks the person's shell, because it is the one that reads files like `.zshrc`.
+fn terminal_path() -> Option<String> {
+    let shell = std::env::var("SHELL").ok()?;
+    // `+m`: otherwise it takes over the terminal Chiyo runs in, and Ctrl-C stops working there.
+    let args = ["+m", "-ilc", "/usr/bin/env"];
+    let output = run_within(SHELL_TIMEOUT, &shell, &args, "/").ok()?;
+    // The startup files can print anything before it.
+    let path = output.stdout.lines().rev();
+    path.filter_map(|line| line.strip_prefix("PATH="))
+        .next()
+        .map(str::to_string)
+}
+
+fn wait(mut command: Command, program: &str, timeout: Duration) -> Result<Output, String> {
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -49,7 +81,7 @@ pub fn run_within(
         if started.elapsed() > timeout {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("{program} took too long to respond"));
+            return Err(format!("{program} {TOO_SLOW}"));
         }
         thread::sleep(Duration::from_millis(20));
     };

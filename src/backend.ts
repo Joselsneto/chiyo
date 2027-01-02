@@ -16,6 +16,10 @@ export interface Backend {
   /** Read once for all projects. Empty if no provider can tell. */
   liveStates(): Promise<LiveStates>;
   sessions(path: string, now: number, live: LiveStates): Promise<Session[]>;
+  /** Who runs the sessions started from Chiyo. */
+  newSessionProvider: string;
+  /** Resolves once the agent is running on its own. Throws the reason in plain language. */
+  startSession(path: string, prompt: string): Promise<void>;
   pullRequests(path: string): Promise<PullRequest[]>;
   openUrl(url: string): Promise<void>;
   /** Not a promise, so a dismissed session never flashes on the screen when the app opens. */
@@ -44,6 +48,8 @@ const nativeBackend: Backend = {
     const raw = await invoke<RawSession[]>("read_sessions", { path });
     return raw.flatMap((session) => parseSession(session, now, live) ?? []);
   },
+  newSessionProvider: "Claude Code",
+  startSession: (path, prompt) => invoke("start_claude_session", { path, prompt }),
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
   openUrl,
   loadDismissed: () => parseDismissed(localStorage.getItem(DISMISSED_KEY)),

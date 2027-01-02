@@ -3,8 +3,8 @@
 See every project and AI agent you run, on one screen.
 
 A lightweight desktop app that brings together the GitHub PRs and the Claude Code and Codex sessions
-of all your projects, with whatever is waiting for you at the top. Everything is read on your own
-computer.
+of all your projects, with whatever is waiting for you at the top, and starts new Claude Code
+sessions. Everything is read on your own computer.
 
 ## Getting started
 
@@ -35,6 +35,18 @@ To install it as a regular app, run `pnpm build:app` and drag
 | Idle | Nothing open, and no session in the last 24 hours |
 
 **Dismiss** takes a session you have already seen off the board until it has new activity.
+
+## Starting a session
+
+**New session**, on a project's card, hands what you write to `claude --bg` in that project's
+folder. The agent keeps working even if you close Chiyo, and shows up on the board like any other.
+
+- It runs with the permissions you already set for Claude Code. When it asks for one you have not
+  given, use **Copy command** and answer it in the terminal.
+- In a git repository, Claude Code makes its changes in a separate worktree, not in your copy.
+- The first time in a folder, run `claude` there once and accept the trust prompt.
+
+Chiyo itself never changes a project's files or a session's.
 
 ## Running the factory
 
