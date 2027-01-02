@@ -70,6 +70,7 @@ function Steps(props: { run: Run; sessions: Session[]; onOpen: (session: Session
 }
 
 const NOT_OVER: Record<Exclude<Step["state"], "done" | "failed">, string> = {
+  paused: "paused by the usage limit",
   ready: "waiting for others",
   starting: "starting",
   working: "working",

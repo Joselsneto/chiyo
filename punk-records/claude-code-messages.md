@@ -9,6 +9,9 @@ Checked in 213 real files, of up to 368 MB. Where the files are is in `claude-co
 - **A text from the agent is not always the end of its turn.** Only `stop_reason: "end_turn"` is: with
   `tool_use` it goes on. An error, such as a usage limit, is written as if the agent had said it, with
   `<synthetic>` as its `model`.
+- **A usage limit says when it ends:** that line has `apiError: "usage_limit_reached"` and
+  `quotaLimits.resetsAt`, in seconds. The time in the text is rounded and in the person's time zone.
+  A plain 429 has neither, and is retried by Claude Code itself.
 - A slash command is a `user` line with `<command-name>` and `<command-args>`, in any order.
 - **What is typed while the agent works is not a `user` line.** It is an `attachment` of type
   `queued_command`, with `commandMode: "prompt"`. Notifications and other agents use the same type.

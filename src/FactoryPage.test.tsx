@@ -506,3 +506,21 @@ it("does not offer to start over a factory that could not be read", async () => 
   expect(document.querySelector("[role=alert]")!.textContent).toBe("The file is broken.");
   expect(document.querySelector(".nothing")).toBeNull();
 });
+
+it("says until when a usage limit holds the run, and still lets the person decide", async () => {
+  const resumesAt = Date.now() + 60_000;
+  const error = "You've hit your 5-hour limit";
+  await open(
+    running(
+      { agentId: "Planner", state: "done", result: "The plan" },
+      { agentId: "Builder", state: "paused", resumesAt, error },
+    ),
+  );
+  expect(document.querySelector(".now")!.textContent).toMatch(/Paused by the usage limit until .*\d\d:\d\d/);
+  await click(machine("Builder"));
+  const panel = document.querySelector(".panel")!;
+  expect(panel.querySelector(".status")!.textContent).toMatch(/^Paused until /);
+  expect(panel.textContent).toContain(error);
+  await click(button("Try again"));
+  expect(decide).toHaveBeenCalledWith("s1", { kind: "retry" });
+});

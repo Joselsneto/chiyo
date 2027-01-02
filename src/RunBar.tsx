@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CopyCommand } from "./CopyCommand";
 import {
   activeRun,
+  pausedUntil,
   problemIn,
   startingAgents,
   type Factory,
@@ -9,7 +10,7 @@ import {
   type Run,
 } from "./domain/factory";
 import type { FactoryControl } from "./domain/factory-control";
-import { timeAgo } from "./domain/time";
+import { timeAgo, timeOfDay } from "./domain/time";
 import type { Session } from "./domain/types";
 import { branchesOf, lastStepOf, machineState, shippedBy } from "./machineState";
 import { PromptForm, usePrompt } from "./PromptForm";
@@ -38,9 +39,15 @@ export function RunBar(props: {
     ...machineState(id, run.factory, run, sessions, null),
   }));
   const working = agents.filter(({ status }) => status === "working");
+  const until = pausedUntil(run);
   return (
     <div className="run">
       <div className="now">
+        {until !== null && (
+          <p data-status="idle">
+            Paused by the usage limit until {timeOfDay(until)}. It goes on by itself.
+          </p>
+        )}
         {agents
           .filter(({ status }) => status === "waiting" || status === "problem")
           .map(({ id, name, status, label }) => (

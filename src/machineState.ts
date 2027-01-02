@@ -1,4 +1,5 @@
-import { reaches, sessionOf, type Factory, type Run, type Step } from "./domain/factory";
+import { pausedUntil, reaches, sessionOf, type Factory, type Run, type Step } from "./domain/factory";
+import { timeOfDay } from "./domain/time";
 import type { Session, Status } from "./domain/types";
 import { routeId } from "./floorPlan";
 
@@ -37,7 +38,7 @@ function stepState(step: Step, run: Run, sessions: Session[]): MachineState {
   if (run.stopped && step.state !== "done") return { ...IDLE, label: "Stopped" };
   switch (step.state) {
     case "ready":
-      return { status: "idle", label: `Waiting for ${awaited(step, run)}`, box: "entrance" };
+      return { status: "idle", label: awaited(step, run), box: "entrance" };
     case "starting":
       return { status: "working", label: "Starting", box: "bench" };
     case "working":
@@ -46,6 +47,8 @@ function stepState(step: Step, run: Run, sessions: Session[]): MachineState {
       return { status: "waiting", label: "Look at the result", box: "exit" };
     case "choice":
       return { status: "waiting", label: "Choose where it goes", box: "exit" };
+    case "paused":
+      return { status: "idle", label: `Paused until ${timeOfDay(step.resumesAt ?? 0)}`, box: "bench" };
     case "failed":
       return { status: "problem", label: "Has a problem", box: "bench" };
     case "done":
@@ -72,12 +75,14 @@ function ordinal(step: Step, run: Run): string | null {
   return times === 2 ? "2nd" : times === 3 ? "3rd" : `${times}th`;
 }
 
-function awaited(step: Step, { steps, factory }: Run): string {
+function awaited(step: Step, run: Run): string {
+  const { steps, factory } = run;
   const names = factory.agents
     .filter(({ id }) => id !== step.agentId && reaches(factory.belts, id, step.agentId))
     .filter(({ id }) => steps.some(({ agentId, state }) => agentId === id && state !== "done"))
     .map(({ name }) => name);
-  return names.length > 0 ? new Intl.ListFormat("en").format(names) : "the others";
+  if (names.length > 0) return `Waiting for ${new Intl.ListFormat("en").format(names)}`;
+  return pausedUntil(run) === null ? "Waiting for the others" : "Waiting for the usage limit";
 }
 
 /** The steps whose result left the factory, in order. */

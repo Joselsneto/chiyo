@@ -43,6 +43,7 @@ interface Entry {
   type: "user" | "assistant";
   gitBranch?: string;
   blocks: Block[];
+  limit?: Session["limit"];
 }
 
 /**
@@ -85,6 +86,7 @@ export function parseSession(raw: RawSession, now: number, live: LiveStates): Pa
     title: sessionTitle(records) ?? branch ?? "Untitled session",
     branch,
     lastActivity,
+    limit: last.limit,
     resumeCommand: `cd ${shellQuote(raw.cwd)} && claude --resume ${raw.id}`,
   };
 }
@@ -153,13 +155,22 @@ function toEntry(data: Record<string, unknown>): Entry[] {
   if (data.isSidechain === true || data.isMeta === true) return [];
   if (data.type !== "user" && data.type !== "assistant") return [];
   if (!isRecord(data.message)) return [];
+  const blocks = toBlocks(data.message.content);
   return [
     {
       type: data.type,
       gitBranch: typeof data.gitBranch === "string" ? data.gitBranch : undefined,
-      blocks: toBlocks(data.message.content),
+      blocks,
+      limit: toLimit(data, blocks[0]?.text),
     },
   ];
+}
+
+/** Other errors, even "too many requests", do not say when to try again. */
+function toLimit({ apiError, quotaLimits }: Record<string, unknown>, text = ""): Session["limit"] {
+  if (apiError !== "usage_limit_reached" || !isRecord(quotaLimits)) return undefined;
+  const { resetsAt } = quotaLimits;
+  return typeof resetsAt === "number" ? { text, endsAt: resetsAt * 1000 } : undefined;
 }
 
 function toBlocks(content: unknown): Block[] {

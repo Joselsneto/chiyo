@@ -127,6 +127,6 @@ it("opens the agent that waits for the person, from the list of what is waiting"
 it("does not put a comma after the period of an agent's error", () => {
   const reasons = [...document.querySelectorAll(".waiting .reason")].map((one) => one.textContent);
   expect(reasons).toContainEqual(
-    expect.stringMatching(/^Could not finish: You have reached your usage limit, \d+ min ago$/),
+    expect.stringMatching(/^Could not finish: The API is overloaded, \d+ min ago$/),
   );
 });

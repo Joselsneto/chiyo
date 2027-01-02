@@ -33,6 +33,9 @@ export function promptFor(run: Run, step: Step): string {
   ].join("\n\n");
 }
 
+/** For a session that already knows its task. */
+export const GO_ON = "The usage limit that stopped you is over. Go on from where you stopped.";
+
 /** For talking to an agent alone. */
 export function talkPrompt({ name, instructions }: Agent, prompt: string): string {
   return [`${name.trim()}: ${prompt.trim()}`, instructions.trim()].filter(Boolean).join("\n\n");

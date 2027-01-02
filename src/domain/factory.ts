@@ -34,6 +34,7 @@ export interface Factory {
  * - working: its session exists. What it is doing now is the session's own state
  * - approval: it ended, and the person looks at it before it moves on
  * - choice: it ended without saying which of its belts to use
+ * - paused: a usage limit stopped it, and it goes on by itself after `resumesAt`
  * - failed: it has no result, and `error` says why
  * - done: its result moved on, or there was nowhere to take it
  */
@@ -43,6 +44,7 @@ export type StepState =
   | "working"
   | "approval"
   | "choice"
+  | "paused"
   | "failed"
   | "done";
 
@@ -61,6 +63,8 @@ export interface Step {
   result: string | null;
   outcome: string | null;
   error: string | null;
+  /** When the usage limit that paused it ends. */
+  resumesAt: number | null;
   startedAt: number | null;
   endedAt: number | null;
 }
@@ -222,6 +226,12 @@ export function parseFactory(stored: unknown): FactoryRecord {
     throw "This project's factory was saved in a way Chiyo does not understand.";
   }
   return stored as FactoryRecord;
+}
+
+/** Until when a usage limit holds the run. Null if none does. */
+export function pausedUntil(run: Run): number | null {
+  const paused = run.endedAt === null ? run.steps.filter(({ state }) => state === "paused") : [];
+  return paused.length > 0 ? Math.max(...paused.map(({ resumesAt }) => resumesAt ?? 0)) : null;
 }
 
 /** The run that is going on, if any. */

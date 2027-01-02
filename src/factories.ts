@@ -8,12 +8,12 @@ import {
   type Step,
 } from "./domain/factory";
 import type { FactoryControl } from "./domain/factory-control";
-import { promptFor, talkPrompt } from "./domain/factory-prompt";
+import { GO_ON, promptFor, talkPrompt } from "./domain/factory-prompt";
 import {
   advance,
   agentOf,
+  canDecide,
   decide,
-  isWaitingForPerson,
   newRun,
   notStarted,
   reopened,
@@ -117,7 +117,9 @@ export function keepFactories() {
     let sessionId: string | null = null;
     let answered: (run: Run) => Run;
     try {
-      const id = await backend.startSession(step.cwd ?? path, promptFor(run, step), chosen);
+      const id = step.sessionId
+        ? await goOn(path, step)
+        : await backend.startSession(step.cwd ?? path, promptFor(run, step), chosen);
       sessionId = id;
       answered = (latest) => started(latest, step, id);
     } catch (cause) {
@@ -153,7 +155,7 @@ export function keepFactories() {
     moving.add(path);
     try {
       const watched = run.steps.filter(
-        (step) => step.sessionId && (step.state === "working" || isWaitingForPerson(step)),
+        (step) => step.sessionId && (step.state === "working" || canDecide(step)),
       );
       const seen = await Promise.all(watched.map((step) => look(step, sessions)));
       await changeRun(path, run.id, (latest) =>
@@ -173,9 +175,7 @@ export function keepFactories() {
   /** The person may have answered the agent a moment ago. Only what they saw moves on. */
   const checkAsSeen = async (path: string, run: Run, step: Step) => {
     const now = Date.now();
-    const live = await backend.liveSessions();
-    const keep = step.sessionId ? [step.sessionId] : [];
-    const sessions = live && (await backend.sessions(path, now, live, keep).catch(() => null));
+    const sessions = await sessionsNow(path, step, now);
     const seen = sessions && (await look(step, sessions));
     if (!seen) throw "Could not check if it went back to work. Nothing moved on. Try again in a moment.";
     await changeRun(path, run.id, (latest) => advance(latest, [seen], now));
@@ -221,7 +221,7 @@ export function keepFactories() {
         if (!run) throw "This run already ended.";
         const step = run.steps.find(({ id }) => id === stepId);
         // What looks stopped may not be, and two agents must not do the same step.
-        if (decision.kind === "retry" && step?.sessionId && isWaitingForPerson(step)) {
+        if (decision.kind === "retry" && step?.sessionId && canDecide(step)) {
           await stopAgents([{ name: agentOf(run, step).name, sessionId: step.sessionId }]);
         }
         if (decision.kind === "pass" && (step?.state === "approval" || step?.state === "choice")) {
@@ -283,6 +283,28 @@ async function look(step: Step, sessions: Session[]): Promise<Seen | null> {
   }
 }
 
+/** With the one of the step among them. Null if it is not known what they are doing. */
+async function sessionsNow(path: string, step: Step, now: number): Promise<Session[] | null> {
+  const live = await backend.liveSessions();
+  const keep = step.sessionId ? [step.sessionId] : [];
+  return live && backend.sessions(path, now, live, keep).catch(() => null);
+}
+
+/** Continues the session that a usage limit stopped. Returns its id. */
+async function goOn(path: string, step: Step): Promise<string> {
+  const sessions = await sessionsNow(path, step, Date.now());
+  if (!sessions) throw "The usage limit ended, but Chiyo could not check what this agent is doing.";
+  const session = sessionOf(step, sessions);
+  if (!session) throw "The usage limit ended, but its session was not found.";
+  // The person, or the session itself, was faster.
+  if (session.state === "working" || !session.limit) return session.id;
+  if (typeof session.reply === "string") {
+    throw "The usage limit ended, but Chiyo cannot continue its conversation. Open it to see why.";
+  }
+  await backend.reply(session.reply, GO_ON);
+  return session.id;
+}
+
 interface AtWork {
   name: string;
   sessionId: string;
@@ -290,7 +312,8 @@ interface AtWork {
 
 const agentsAtWork = (run: Run): AtWork[] =>
   run.steps.flatMap((step) =>
-    step.state === "working" && step.sessionId
+    // One that a limit paused is still open.
+    (step.state === "working" || step.state === "paused") && step.sessionId
       ? [{ name: agentOf(run, step).name, sessionId: step.sessionId }]
       : [],
   );

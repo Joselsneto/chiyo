@@ -1,4 +1,5 @@
 import { activeRun, sessionOf, type Run, type Step } from "./factory";
+import { timeOfDay } from "./time";
 import { toTitle } from "./title";
 import type {
   Dismissed,
@@ -132,7 +133,7 @@ function stepItems(runs: Run[], sessions: Session[]): Item[] {
 }
 
 function stepVerdict(
-  { state, error }: Step,
+  { state, error, resumesAt }: Step,
   hasSession: boolean,
 ): Pick<Item, "status" | "reason"> | null {
   switch (state) {
@@ -142,7 +143,14 @@ function stepVerdict(
       return { status: "waiting", reason: "Choose where its result goes" };
     case "failed":
       return { status: "waiting", reason: toTitle(`Could not finish: ${error}`) };
+    case "paused":
+      // It is not for the person to solve, and goes on without them.
+      return {
+        status: "working",
+        reason: `Paused by the usage limit until ${timeOfDay(resumesAt ?? 0)}`,
+      };
     case "starting":
+      return { status: "working", reason: "Starting" };
     case "working":
       return hasSession ? null : { status: "working", reason: "Starting" };
     default:
@@ -170,9 +178,11 @@ function namedByRun(session: Session, runs: Run[]): Session {
  * that got to its end is for them.
  */
 function isCovered(session: Session, runs: Run[]): boolean {
-  if (session.state !== "finished" && session.state !== "stalled") return false;
+  const isOver = session.state === "finished" || session.state === "stalled";
   return runs.some((run) => {
     const step = stepOf(session, run);
+    // A limit that the run knows about is not a question for the person.
+    if (!isOver && !(session.limit && step?.state !== "working")) return false;
     const last = [...run.steps].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
     return step !== undefined && (run.endedAt === null || run.stopped || step !== last);
   });

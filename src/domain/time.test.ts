@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { timeAgo } from "./time";
+import { timeAgo, timeOfDay } from "./time";
 
 it("tells time the way people do", () => {
   const now = 1_000_000_000_000;
@@ -10,4 +10,10 @@ it("tells time the way people do", () => {
   expect(minutes(60)).toBe("1 h ago");
   expect(minutes(24 * 60)).toBe("yesterday");
   expect(minutes(3 * 24 * 60)).toBe("3 days ago");
+});
+
+it("says the day only when it is not today", () => {
+  const now = new Date(2027, 0, 5, 9).getTime();
+  expect(timeOfDay(new Date(2027, 0, 5, 14, 5).getTime(), now)).toBe("14:05");
+  expect(timeOfDay(new Date(2027, 0, 6, 0, 30).getTime(), now)).toBe("6 Jan, 00:30");
 });

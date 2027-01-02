@@ -18,6 +18,7 @@ interface DemoSession {
   said: Pick<Message, "from" | "text" | "endsTurn">[];
   /** What it will say, and when. Null once it was said. */
   next: { text: string; at: number } | null;
+  limit?: Session["limit"];
   lastActivity: number;
 }
 
@@ -51,6 +52,7 @@ function ask(session: DemoSession, prompt: string, text: string, now: number) {
   );
   // So that agents that start together do not end together.
   session.next = { text, at: now + SHORTEST_MS + (sessions.size % 4) * 3_000 };
+  session.limit = undefined;
   session.lastActivity = now;
 }
 
@@ -70,6 +72,7 @@ function toSession(one: DemoSession): Session {
     branch: one.branch,
     cwd: one.cwd,
     lastActivity: one.lastActivity,
+    limit: one.limit,
     resumeCommand: `cd '${one.cwd}' && claude --resume example`,
     reply: one.next ? "working" : { id: one.id, cwd: one.cwd },
     transcript: { format: "claude-code", file: one.id },
@@ -169,7 +172,7 @@ function playedRun(
   task: string,
   factory: FactoryRecord["factory"],
   answers: string[],
-  isAnswer = true,
+  lastly: { isError?: boolean; limitEndsAt?: number } = {},
 ): FactoryRecord {
   const opened = Date.now();
   let now = opened - (answers.length + 1) * 4 * MINUTE;
@@ -188,7 +191,9 @@ function playedRun(
     const session = step?.sessionId && sessions.get(step.sessionId);
     if (!step || !session) return;
     now += 4 * MINUTE;
-    endTurn(session, text, now - MINUTE, isAnswer || index < answers.length - 1);
+    const { isError = false, limitEndsAt } = index < answers.length - 1 ? {} : lastly;
+    endTurn(session, text, now - MINUTE, !isError && !limitEndsAt);
+    session.limit = limitEndsAt ? { text, endsAt: limitEndsAt } : undefined;
     const last = { id: "last", ...session.said.at(-1)! };
     run = advance(run, [{ stepId: step.id, session: toSession(session), last }], now);
     startAll();
@@ -246,9 +251,13 @@ const PLAYED: Record<string, (path: string) => FactoryRecord> = {
       "It works for most recipes, but eggs come out as 1.5. I would not block it for that.",
     ]),
   "bike-routes": (path) =>
-    playedRun(path, "Show how steep each route is", LINE, [PLAN, "You have reached your usage limit."], false),
+    playedRun(path, "Show how steep each route is", LINE, [PLAN, "You've hit your 5-hour limit."], {
+      limitEndsAt: Date.now() + 40 * MINUTE,
+    }),
   "harbor-map": (path) =>
-    playedRun(path, "Show which docks are free right now", BIG, [PLAN, PLAN]),
+    playedRun(path, "Show which docks are free right now", BIG, [PLAN, PLAN, "The API is overloaded."], {
+      isError: true,
+    }),
 };
 
 const records = new Map<string, FactoryRecord>();
