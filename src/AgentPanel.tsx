@@ -22,7 +22,7 @@ import {
   removeBelt,
 } from "./factoryEdits";
 import { Markdown } from "./Markdown";
-import { lastStepOf, type MachineState } from "./machineState";
+import { stepNowOf, type MachineState } from "./machineState";
 import { PromptForm, usePrompt } from "./PromptForm";
 import { READY_AGENTS } from "./readyAgents";
 import { useAction } from "./useAction";
@@ -47,7 +47,7 @@ export function AgentPanel(props: {
   const { agent, factory, run, state, sessions, chatId, onDecide, onTalk, onOpen } = props;
   const { onEdit, onRemove, onClose } = props;
   const { id, name, instructions } = agent;
-  const step = lastStepOf(run, id);
+  const step = stepNowOf(run, id);
   const chat = sessionOf({ sessionId: chatId ?? null }, sessions);
   const talk = usePrompt(`talk ${id}`, onTalk);
   const panel = useRef<HTMLElement>(null);

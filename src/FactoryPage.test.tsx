@@ -655,3 +655,39 @@ it("shows back the time that it understood, and refuses what is not one", async 
   expect(time.value).toBe("18:30");
   expect(every().querySelector("summary")!.textContent).toContain("Every day at 18:30");
 });
+
+it("shows an agent's failure even when more work already waits for it", async () => {
+  await open(
+    running(
+      { agentId: "Builder", state: "failed", error: "It ended without an answer." },
+      { agentId: "Reviewer", state: "done", result: "Outcome: changes" },
+      { agentId: "Builder", state: "ready", startedAt: null },
+    ),
+  );
+  expect(document.body.textContent).toContain("Builder has a problem");
+  await click(button("See what happened"));
+  await click(button("Try again"));
+  expect(decide).toHaveBeenCalledExactlyOnceWith("s0", { kind: "retry" });
+});
+
+it("shows an agent's failure even while it works on something from before", async () => {
+  const error = "It already worked 3 times in this run.";
+  for (const state of ["working", "paused"] as const) {
+    await open(
+      running({ agentId: "Builder", state }, { agentId: "Builder", state: "failed", startedAt: null, error }),
+    );
+    expect(document.body.textContent).toContain("Builder has a problem");
+    await click(button("See what happened"));
+    await click(button("Go on without it"));
+    expect(decide).toHaveBeenLastCalledWith("s1", { kind: "pass", outcome: null });
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+  }
+});
+
+it("shows an agent at work even when more work already waits for it", async () => {
+  await open(
+    running({ agentId: "Builder", state: "working" }, { agentId: "Builder", state: "ready", startedAt: null }),
+  );
+  expect(machine("Builder").getAttribute("aria-label")).toContain("Working");
+});

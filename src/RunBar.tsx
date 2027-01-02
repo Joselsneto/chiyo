@@ -12,7 +12,7 @@ import {
 import type { FactoryControl } from "./domain/factory-control";
 import { timeAgo, timeOfDay } from "./domain/time";
 import type { Session } from "./domain/types";
-import { branchesOf, lastStepOf, machineState, shippedBy } from "./machineState";
+import { branchesOf, stepNowOf, machineState, shippedBy } from "./machineState";
 import { PromptForm, usePrompt } from "./PromptForm";
 import { useAction } from "./useAction";
 
@@ -35,7 +35,7 @@ export function RunBar(props: {
   const agents = run.factory.agents.map(({ id, name }) => ({
     id,
     name,
-    startedAt: lastStepOf(run, id)?.startedAt,
+    startedAt: stepNowOf(run, id)?.startedAt,
     ...machineState(id, run.factory, run, sessions, null),
   }));
   const working = agents.filter(({ status }) => status === "working");

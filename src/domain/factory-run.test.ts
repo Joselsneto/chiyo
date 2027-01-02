@@ -192,6 +192,46 @@ describe("who works when", () => {
   });
 });
 
+describe("an agent with two turns to do", () => {
+  /** B failed, and then a loop sent it work again. */
+  const twice = () => {
+    const line = running("P>A P>B A-changes>P A-ok>dock B>dock", undefined, "P");
+    line.ends("P");
+    line.see("B", {}, null);
+    line.ends("A", "Outcome: changes");
+    line.ends("P");
+    line.ends("A", "Outcome: ok");
+    return line;
+  };
+  const failed = (line: ReturnType<typeof twice>) =>
+    line.run.steps.find(({ state }) => state === "failed")?.id ?? "";
+
+  it("does the one that is tried again first, and then the other", () => {
+    const line = twice();
+    expect(line.working).toEqual([]);
+    const first = failed(line);
+    line.change((run) => decide(run, first, { kind: "retry" }, line.now));
+    line.wait(line.now + MINUTE);
+    expect(line.run.steps.filter(({ state }) => state === "working").map(({ id }) => id)).toEqual([first]);
+
+    const session = { id: `session-${first}-whole`, state: "finished", lastActivity: line.now } as Session;
+    const last = { id: "1", from: "agent", text: "Done", endsTurn: true } as Message;
+    line.change((run) => advance(run, [{ stepId: first, session, last }], line.now));
+    line.wait(line.now + MINUTE);
+    expect(line.working).toEqual(["B"]);
+    expect(line.step("B").id).not.toBe(first);
+    line.ends("B");
+    expect(line.run.endedAt).not.toBeNull();
+  });
+
+  it("does the other at once if the person goes on without the first", () => {
+    const line = twice();
+    line.change((run) => decide(run, failed(line), { kind: "pass", outcome: null }, line.now));
+    line.wait(line.now + MINUTE);
+    expect(line.working).toEqual(["B"]);
+  });
+});
+
 describe("the limit", () => {
   const stuck = () => {
     const line = running("A>B B>A", {}, "A");
