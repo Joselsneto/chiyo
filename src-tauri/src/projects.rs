@@ -1,7 +1,8 @@
 //! The project list, kept in a JSON file that can be edited by hand.
 
+use crate::json_file;
 use serde::{Deserialize, Serialize};
-use std::{fs, io::ErrorKind, path::Path};
+use std::{fs, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -10,12 +11,7 @@ pub struct Project {
 }
 
 pub fn load(file: &Path) -> Result<Vec<Project>, String> {
-    match fs::read_to_string(file) {
-        Ok(text) => serde_json::from_str(&text)
-            .map_err(|e| format!("The file {} is invalid: {e}", file.display())),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(format!("Could not read {}: {e}", file.display())),
-    }
+    Ok(json_file::load(file)?.unwrap_or_default())
 }
 
 pub fn add(file: &Path, path: &str) -> Result<Vec<Project>, String> {
@@ -31,7 +27,7 @@ pub fn add(file: &Path, path: &str) -> Result<Vec<Project>, String> {
     let mut projects = load(file)?;
     if !projects.iter().any(|p| p.path == path) {
         projects.push(Project { name, path });
-        save(file, &projects)?;
+        json_file::save(file, &projects)?;
     }
     Ok(projects)
 }
@@ -39,18 +35,8 @@ pub fn add(file: &Path, path: &str) -> Result<Vec<Project>, String> {
 pub fn remove(file: &Path, path: &str) -> Result<Vec<Project>, String> {
     let mut projects = load(file)?;
     projects.retain(|p| p.path != path);
-    save(file, &projects)?;
+    json_file::save(file, &projects)?;
     Ok(projects)
-}
-
-/// Writes to a temporary file and swaps it in, so the list is never left half-written.
-fn save(file: &Path, projects: &[Project]) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(projects).map_err(|e| e.to_string())?;
-    let temp = file.with_extension("json.tmp");
-    fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))
-        .and_then(|()| fs::write(&temp, text))
-        .and_then(|()| fs::rename(&temp, file))
-        .map_err(|e| format!("Could not save {}: {e}", file.display()))
 }
 
 #[cfg(test)]

@@ -50,9 +50,8 @@ export function useBoards() {
           await factories.load(path);
           const ofFactory = sessionsOf(factories.control(path).record);
           const read = backend.sessions(path, startedAt, live, ofFactory);
-          // Without knowing what is running, an agent in the middle of its work can look finished.
           const sessions = live && (await read.catch(() => null));
-          if (sessions) await factories.move(path, sessions, startedAt);
+          await factories.move(path, sessions, startedAt);
           const next = await readProject(path, startedAt, read, cache.current[path], force);
           cache.current = { ...cache.current, [path]: next };
         }),

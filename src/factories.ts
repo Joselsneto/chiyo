@@ -23,8 +23,13 @@ import {
 } from "./domain/factory-run";
 import type { Session } from "./domain/types";
 
-/** Older runs are forgotten. Their sessions stay where they are. */
-const MAX_RUNS = 20;
+/** Not knowing what the sessions are doing for longer than this is no longer a moment. */
+const BLIND_MS = 60_000;
+const BLIND =
+  "Chiyo cannot tell what the agents are doing, so this run is waiting. Check that `claude agents --json` works in the terminal.";
+
+/** Older runs are forgotten, to keep the file small. Their sessions stay where they are. */
+const MAX_RUNS = 10;
 
 interface Kept {
   record: FactoryRecord;
@@ -43,6 +48,8 @@ export function keepFactories() {
   const listeners = new Set<() => void>();
   const queues = new Map<string, Promise<unknown>>();
   const moving = new Set<string>();
+  /** Since when it is not known what the sessions of a run are doing. */
+  const blindSince = new Map<string, number>();
 
   const keptOf = (path: string): Kept =>
     all[path] ?? { record: EMPTY_RECORD, error: null, isUnreadable: true };
@@ -62,25 +69,38 @@ export function keepFactories() {
     return done;
   };
 
+  /** Called at each refresh, because another Chiyo may have moved it. */
   const load = (path: string) =>
     inTurn(path, async () => {
-      if (!keptOf(path).isUnreadable) return;
+      const { record: before, isUnreadable } = keptOf(path);
       try {
         const record = await backend.loadFactory(path);
-        const runs = record.runs.map((run) => (run.endedAt === null ? reopened(run) : run));
-        show(path, { record: { ...record, runs }, error: null, isUnreadable: false });
+        if (isUnreadable) {
+          const runs = record.runs.map((run) => (run.endedAt === null ? reopened(run) : run));
+          show(path, { record: { ...record, runs }, error: null, isUnreadable: false });
+        } else if (record.version > before.version) {
+          show(path, { record });
+        }
       } catch (cause) {
-        show(path, { error: messageOf(cause) });
+        // Something already read stays on the screen. If it cannot be saved either, that is said.
+        if (isUnreadable) show(path, { error: messageOf(cause) });
       }
     });
 
   const change = (path: string, next: (record: FactoryRecord) => FactoryRecord) =>
     inTurn(path, async () => {
-      const { record: before, error, isUnreadable } = keptOf(path);
+      const { error, isUnreadable } = keptOf(path);
       if (isUnreadable) throw error ?? "This factory was not read yet.";
-      const record = next(before);
-      if (record === before) return;
-      await backend.saveFactory(path, record);
+      let { record: before } = keptOf(path);
+      let record = next(before);
+      while (record !== before) {
+        record = { ...record, version: before.version + 1 };
+        if (await backend.saveFactory(path, record)) break;
+        // Another Chiyo saved it first, so the change is made on top of that.
+        before = await backend.loadFactory(path);
+        record = next(before);
+      }
+      if (record === keptOf(path).record) return;
       show(path, { record, error: null });
       const run = activeRun(record);
       const wasStarting = activeRun(before)?.steps.filter(isStarting).map(({ id }) => id) ?? [];
@@ -116,10 +136,20 @@ export function keepFactories() {
     }
   };
 
-  /** Moves the run on, by what its sessions are doing. Called at each refresh. */
-  const move = async (path: string, sessions: Session[], now: number) => {
+  /**
+   * Moves the run on, by what its sessions are doing. Called at each refresh. `sessions` is null
+   * when that is not known. An agent in the middle of its work could look finished then.
+   */
+  const move = async (path: string, sessions: Session[] | null, now: number) => {
     const run = activeRun(keptOf(path).record);
-    if (!run || moving.has(path)) return;
+    if (sessions || !run) {
+      if (blindSince.delete(path) && keptOf(path).error === BLIND) show(path, { error: null });
+    } else {
+      const since = blindSince.get(path) ?? now;
+      blindSince.set(path, since);
+      if (now - since > BLIND_MS) show(path, { error: BLIND });
+    }
+    if (!sessions || !run || moving.has(path)) return;
     moving.add(path);
     try {
       const watched = run.steps.filter(

@@ -217,7 +217,10 @@ export const demoBackend: Backend = {
     );
   },
   loadFactory: async (path) => demoFactories.load(path),
-  saveFactory: async (path, record) => demoFactories.save(path, record),
+  async saveFactory(path, record) {
+    demoFactories.save(path, record);
+    return true;
+  },
   async pullRequests(path) {
     const { prs = [], notice } = demoOf(path);
     if (notice) throw notice;

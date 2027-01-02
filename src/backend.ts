@@ -70,7 +70,8 @@ export interface Backend {
   reply(reply: Reply, prompt: string): Promise<void>;
   /** What Chiyo keeps about a project's factory. Throws if it cannot be understood. */
   loadFactory(path: string): Promise<FactoryRecord>;
-  saveFactory(path: string, record: FactoryRecord): Promise<void>;
+  /** False, without saving it, if it does not come right after the version that is stored. */
+  saveFactory(path: string, record: FactoryRecord): Promise<boolean>;
   pullRequests(path: string): Promise<PullRequest[]>;
   openUrl(url: string): Promise<void>;
   /** Shows it outside the window, where the system has a place for it. */
