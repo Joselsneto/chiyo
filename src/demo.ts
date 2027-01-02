@@ -60,7 +60,7 @@ const ENDING: Record<Session["state"], Said[]> = {
     ["action", "Edit: src/pages/index.tsx"],
     ["action", "Edit: src/pages/contact.tsx"],
     ["action", "Bash: pnpm test"],
-    ["agent", "It is done, and the tests pass.\n\nI changed two pages. The old links still work."],
+    ["agent", "## Opening hours translated\n\nIt is **done**, and the tests pass. I changed two pages:\n\n| Page | Change |\n|---|---|\n| `index.tsx` | Hours in the visitor's language |\n| `contact.tsx` | Same text, *shorter* |\n\n```ts\nconst hours = t(\"opening-hours\", { from: 9, to: 18 });\n```\n\n1. The old links still work.\n2. Nothing else uses `hours`:\n   - not the footer\n   - not the map\n\n> The holidays are still only in English."],
   ],
   working: [
     ["agent", "I will start with the tests that already exist."],

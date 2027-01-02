@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { groupActions } from "./domain/conversation";
 import type { Message, Stretch } from "./domain/types";
+import { Markdown } from "./Markdown";
 
 /** More actions in a row than this are folded, except for the last ones. */
 const MAX_ACTIONS = 5;
@@ -8,7 +9,7 @@ const LAST_ACTIONS = 3;
 /** Within this distance, in pixels, the person is reading the end. */
 const NEAR_END = 40;
 
-/** Always text: nothing in it runs or loads anything. */
+/** Only for reading: nothing in it runs or loads anything. */
 export function Conversation(props: {
   stretch: Stretch;
   provider: string;
@@ -77,7 +78,8 @@ function Said({ who, isPerson, text }: { who: string; isPerson: boolean; text: s
   return (
     <div className="said" data-from={isPerson ? "person" : "agent"}>
       <strong>{who}</strong>
-      <p>{text}</p>
+      {/* A prompt is shown as it was typed. */}
+      {isPerson ? <p>{text}</p> : <Markdown text={text} />}
     </div>
   );
 }

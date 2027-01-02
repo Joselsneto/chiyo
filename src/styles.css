@@ -462,12 +462,12 @@ dialog.session[open] {
   align-self: center;
 }
 
-.said strong {
+.said > strong {
   font-size: 14px;
   color: var(--muted);
 }
 
-.said p,
+.said > p,
 .did li {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -477,6 +477,95 @@ dialog.session[open] {
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--bg);
+}
+
+.markdown {
+  display: grid;
+  /* Lets wide code and tables scroll instead of widening the conversation. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+
+.markdown :is(h1, h2) {
+  font-size: 17px;
+}
+
+.markdown :is(ul, ol) {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.markdown ul {
+  list-style: disc;
+}
+
+.markdown li + li,
+.markdown li > * + * {
+  margin-top: 4px;
+}
+
+.markdown .contains-task-list {
+  padding-left: 4px;
+  list-style: none;
+}
+
+.markdown code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font: 0.87em/1.5 ui-monospace, Menlo, Consolas, monospace;
+  background: var(--bg);
+}
+
+.markdown pre {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow-x: auto;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.markdown table {
+  display: block;
+  border-collapse: collapse;
+  overflow-x: auto;
+}
+
+.markdown :is(th, td) {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  /* Without this, a table would rather break words than scroll. */
+  overflow-wrap: normal;
+}
+
+.markdown hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.markdown button.link {
+  text-decoration: underline;
+  user-select: text;
 }
 
 .did {
