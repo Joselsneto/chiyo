@@ -1,4 +1,12 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 
 /** Kept after closing, so an accidental Esc does not lose what was written. */
 const drafts = new Map<string, string>();
@@ -36,6 +44,17 @@ export function usePrompt(key: string, send: (prompt: string) => Promise<void>) 
   };
 
   return { prompt, write, submit, sending, error };
+}
+
+/**
+ * For the dialog around the form: closing while it is being sent would hide whether it worked.
+ * A second Esc closes a dialog without asking, unless the key itself is stopped.
+ */
+export function stayOpenWhile(sending: boolean) {
+  return {
+    onCancel: (event: SyntheticEvent) => sending && event.preventDefault(),
+    onKeyDown: (event: KeyboardEvent) => sending && event.key === "Escape" && event.preventDefault(),
+  };
 }
 
 export function PromptForm(props: {

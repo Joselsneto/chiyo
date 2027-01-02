@@ -154,6 +154,52 @@ it("keeps what is being typed through a refresh, a failed send and closing", asy
   expect(textarea().value).toBe(DRAFT);
 });
 
+it("keeps the field, the text and the error when the session stops taking prompts", async () => {
+  reply.mockRejectedValue("This session is now open in a terminal.");
+  await click(button("Open"));
+  const field = textarea();
+  await type(DRAFT);
+  await click(sendButton());
+  for (const reason of ["open-elsewhere", "unknown"] as const) {
+    session = { ...session, reply: reason };
+    await click(button("Refresh"));
+    expect(textarea()).toBe(field);
+    expect(field.value).toBe(DRAFT);
+    expect(sendButton().disabled).toBe(true);
+    expect(find("dialog label").textContent).toContain("open");
+    expect(find("dialog [role=alert]").textContent).toContain("now open in a terminal");
+  }
+  await click(button("Close"));
+  await click(button("Open"));
+  expect(textarea().value).toBe(DRAFT);
+});
+
+it("can send again after a prompt that never shows up", async () => {
+  await click(button("Open"));
+  await type("/context");
+  vi.useFakeTimers();
+  await click(sendButton());
+  await type("next");
+  expect(sendButton().disabled).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  vi.useRealTimers();
+  expect(sendButton().disabled).toBe(false);
+});
+
+it("Esc does not close it while sending", async () => {
+  reply.mockReturnValue(new Promise(() => {}));
+  await click(button("Open"));
+  const press = () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    textarea().dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await type("go");
+  expect(press()).toBe(false);
+  await click(sendButton());
+  expect(press()).toBe(true);
+});
+
 it("can be read when it cannot be continued, and says why", async () => {
   session = { ...session, reply: "open-elsewhere" };
   await click(button("Refresh"));

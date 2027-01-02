@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { PromptForm, usePrompt } from "./PromptForm";
+import { PromptForm, stayOpenWhile, usePrompt } from "./PromptForm";
 
 export interface Prompting {
   /** What the draft belongs to. */
@@ -29,8 +29,7 @@ export function PromptDialog(props: {
     <dialog
       ref={dialog}
       aria-labelledby="prompt-title"
-      // Closing while it is being sent would hide whether it worked.
-      onCancel={(event) => prompt.sending && event.preventDefault()}
+      {...stayOpenWhile(prompt.sending)}
       onClose={onClose}
     >
       <h2 id="prompt-title">{title}</h2>

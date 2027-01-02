@@ -164,6 +164,13 @@ describe("how much is read", () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
+  it("leaves no gap when a lot was written, even beyond the limit", async () => {
+    const lines = Array.from({ length: 50 }, (_, n) => line("assistant", `${n}`));
+    const found = await readConversation(transcript, { after: 3 }, pagesOf(...lines));
+    expect(found).toMatchObject({ start: 3, end: 50 });
+    expect(found.messages.map(({ text }) => text)).toEqual(lines.slice(3).map((_, n) => `${n + 3}`));
+  });
+
   it("gives up after some MB without a request", async () => {
     const read = pagesOf(...Array.from({ length: 100 }, () => "{}"));
     expect((await readConversation(transcript, {}, read)).start).toBe(84);

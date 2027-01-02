@@ -19,4 +19,6 @@
 - **The pending question is often missing from the session's file** (2 of 3 tries with
   `AskUserQuestion` on 2.1.358, and some permission requests), and it is lost if the process is stopped. The agent then gets an
   answer to something it does not remember asking. Check that the file has it before sending.
+- Some commands, such as `/context`, leave neither the prompt nor an answer in the file as messages.
+  After that one the session stayed `idle` with `state: working`, as if it never ended.
 - With an id that does not exist, `--bg --resume` says it worked.

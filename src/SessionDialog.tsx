@@ -4,7 +4,7 @@ import { Conversation } from "./Conversation";
 import { CopyCommand } from "./CopyCommand";
 import { timeAgo } from "./domain/time";
 import type { NoReply, Session } from "./domain/types";
-import { PromptForm, usePrompt } from "./PromptForm";
+import { PromptForm, stayOpenWhile, usePrompt } from "./PromptForm";
 import { STATE_LABEL } from "./SessionHistory";
 import { useConversation } from "./useConversation";
 
@@ -37,6 +37,9 @@ const BLOCKED: Record<
   },
 };
 
+/** Longer than a prompt takes to show up in the conversation. */
+const ARRIVAL_MS = 20_000;
+
 /** A session's conversation, and the field that continues it. */
 export function SessionDialog(props: {
   session: Session;
@@ -62,10 +65,12 @@ export function SessionDialog(props: {
     onSent();
   });
 
-  // Some prompts, such as a few commands, never show up as they were written.
+  // Some prompts, such as a few commands, never show up.
   useEffect(() => {
-    if (reply === "working") setSent(null);
-  }, [reply]);
+    if (!sent) return;
+    const timer = setTimeout(() => setSent(null), ARRIVAL_MS);
+    return () => clearTimeout(timer);
+  }, [sent]);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -74,14 +79,17 @@ export function SessionDialog(props: {
 
   const isBusy = reply === "working" || arriving !== null;
   const blocked = typeof reply === "string" && reply !== "working" ? BLOCKED[reply] : null;
+  // A field that was there, or has something written, does not go away: the reason joins it.
+  const [hadField] = useState(!blocked);
+  const showsField = !blocked || hadField || prompt.prompt !== "";
+  const copyCommand = <CopyCommand command={resumeCommand} />;
   return (
     <dialog
       ref={dialog}
       className="session"
       data-state={state}
       aria-labelledby="session-title"
-      // Closing while it is being sent would hide whether it worked.
-      onCancel={(event) => prompt.sending && event.preventDefault()}
+      {...stayOpenWhile(prompt.sending)}
       onClose={onClose}
     >
       <div className="heading">
@@ -113,25 +121,24 @@ export function SessionDialog(props: {
       {!stretch && !failed && <p className="muted conversation">Reading the conversation…</p>}
       {failed && (
         <p className="error" role="alert">
-          Could not read {stretch ? "the latest part of" : ""} this conversation.
+          Could not read {stretch ? "more of " : ""}this conversation.
         </p>
       )}
 
-      {/* A prompt being sent or written stays on the screen while the agent works. */}
-      {blocked && !prompt.sending ? (
-        <div className="blocked">
-          <p>{blocked.reason(provider)}</p>
-          {blocked.inTerminal && <CopyCommand command={resumeCommand} />}
-        </div>
-      ) : (
+      {showsField ? (
         <PromptForm
           prompt={prompt}
-          hint={isBusy ? busyHint(provider, arriving) : hint(session)}
+          hint={blocked?.reason(provider) ?? (isBusy ? busyHint(provider, arriving) : hint(session))}
           rows={3}
-          blocked={isBusy}
+          blocked={isBusy || blocked !== null}
         >
-          {state === "permission" && !isBusy && <CopyCommand command={resumeCommand} />}
+          {(blocked ? blocked.inTerminal : state === "permission" && !isBusy) && copyCommand}
         </PromptForm>
+      ) : (
+        <div className="blocked">
+          <p>{blocked.reason(provider)}</p>
+          {blocked.inTerminal && copyCommand}
+        </div>
       )}
     </dialog>
   );

@@ -65,7 +65,7 @@ const MAX_PAGES = 16;
 
 /**
  * Reads back until there is a request from the person, so that what comes after it makes sense.
- * With `after`, reads only what is new.
+ * With `after`, reads all that is new, however much it is: a gap would take away what is being read.
  */
 export async function readConversation(
   { format, file }: Transcript,
@@ -78,7 +78,11 @@ export async function readConversation(
     return { messages: said.map((one, index) => ({ ...one, id: `${start}-${index}` })), start, end };
   };
   let found = await read(range);
-  if (range.after !== undefined) return found;
+  const { after } = range;
+  if (after !== undefined) {
+    while (found.start > after) found = join(found, await read({ after, before: found.start }));
+    return found;
+  }
   for (let pages = 1; pages < MAX_PAGES && found.start > 0; pages++) {
     if (found.messages.some(({ from }) => from === "person")) break;
     found = join(found, await read({ before: found.start }));
