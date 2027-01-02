@@ -21,6 +21,10 @@ pub struct Reach {
 }
 
 impl Reach {
+    fn includes(self, modified: SystemTime) -> bool {
+        modified.elapsed().unwrap_or_default() < self.max_age
+    }
+
     pub fn tail(self, file: &Path) -> std::io::Result<Vec<String>> {
         if self.with_tail {
             tail(file)
@@ -85,11 +89,31 @@ impl Found {
 }
 
 /// A provider that is not installed, or cannot be read, just has no sessions.
-pub fn read(home: &Path, project: &str) -> Vec<RawSession> {
+/// The ones whose id starts as one in `keep` come along even if they are not recent.
+pub fn read(home: &Path, project: &str, keep: &[String]) -> Vec<RawSession> {
     let cwds = worktrees(project);
-    let mut sessions = read_claude(&claude_projects_dir(home), &cwds, RECENT).sessions;
+    let mut sessions = read_claude_for_board(&claude_projects_dir(home), project, &cwds, keep);
     let codex = codex::read(&codex::sessions_dir(home), &cwds, RECENT);
     sessions.extend(codex.take(RECENT.max_sessions));
+    sessions
+}
+
+fn read_claude_for_board(
+    claude_projects: &Path,
+    project: &str,
+    cwds: &[String],
+    keep: &[String],
+) -> Vec<RawSession> {
+    let mut sessions = read_claude(claude_projects, cwds, RECENT, keep).sessions;
+    let is_missing = |id: &String| !sessions.iter().any(|one| one.id.starts_with(id.as_str()));
+    if keep.iter().any(is_missing) {
+        let removed = removed_worktrees(claude_projects, project, cwds);
+        let only_kept = Reach {
+            max_sessions: 0,
+            ..RECENT
+        };
+        sessions.extend(read_claude(claude_projects, &removed, only_kept, keep).sessions);
+    }
     sessions
 }
 
@@ -97,7 +121,7 @@ pub fn read_history(home: &Path, project: &str) -> Found {
     let mut cwds = worktrees(project);
     let removed = removed_worktrees(&claude_projects_dir(home), project, &cwds);
     cwds.extend(removed);
-    let mut found = read_claude(&claude_projects_dir(home), &cwds, HISTORY);
+    let mut found = read_claude(&claude_projects_dir(home), &cwds, HISTORY, &[]);
     let codex = codex::read(&codex::sessions_dir(home), &cwds, HISTORY);
     let codex = Found::up_to(HISTORY.max_sessions, codex);
     found.sessions.extend(codex.sessions);
@@ -123,16 +147,23 @@ fn claude_projects_dir(home: &Path) -> PathBuf {
         .join("projects")
 }
 
-fn read_claude(claude_projects: &Path, cwds: &[String], reach: Reach) -> Found {
+fn read_claude(claude_projects: &Path, cwds: &[String], reach: Reach, keep: &[String]) -> Found {
+    let is_kept = |file: &Path| {
+        let id = file.file_stem().unwrap_or_default().to_string_lossy();
+        keep.iter().any(|one| id.starts_with(one.as_str()))
+    };
     let mut found: Vec<(SystemTime, PathBuf, String)> = Vec::new();
     for cwd in cwds {
-        for (modified, file) in session_files(&claude_projects.join(folder_name(cwd)), reach) {
-            found.push((modified, file, cwd.clone()));
+        for (modified, file) in files_with_time(&claude_projects.join(folder_name(cwd))) {
+            if reach.includes(modified) || is_kept(&file) {
+                found.push((modified, file, cwd.clone()));
+            }
         }
     }
     found.sort_by_key(|(modified, ..)| std::cmp::Reverse(*modified));
     let has_more = found.len() > reach.max_sessions;
-    found.truncate(reach.max_sessions);
+    let mut place = 0..;
+    found.retain(|(_, file, _)| place.next() < Some(reach.max_sessions) || is_kept(file));
 
     let sessions = found
         .into_iter()
@@ -198,7 +229,7 @@ fn folder_name(cwd: &str) -> String {
 
 pub fn session_files(dir: &Path, reach: Reach) -> Vec<(SystemTime, PathBuf)> {
     files_with_time(dir)
-        .filter(|(modified, _)| modified.elapsed().unwrap_or_default() < reach.max_age)
+        .filter(|(modified, _)| reach.includes(*modified))
         .collect()
 }
 
@@ -310,7 +341,7 @@ mod tests {
         fs::write(folder.join("abc.jsonl"), "{}\n").unwrap();
         fs::write(folder.join("abc/subagents/agent-1.jsonl"), "{}\n").unwrap();
 
-        let sessions = read_claude(claude.path(), &worktrees(path), RECENT).sessions;
+        let sessions = read_claude(claude.path(), &worktrees(path), RECENT, &[]).sessions;
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].id, "abc");
         assert!(sessions[0].subagent_modified_ms.is_some());
@@ -320,7 +351,7 @@ mod tests {
     #[test]
     fn project_without_sessions_returns_empty_list() {
         let claude = tempfile::tempdir().unwrap();
-        let found = read_claude(claude.path(), &worktrees("/does/not/exist"), HISTORY);
+        let found = read_claude(claude.path(), &worktrees("/does/not/exist"), HISTORY, &[]);
         assert!(found.sessions.is_empty());
         assert!(!found.has_more);
     }
@@ -334,11 +365,40 @@ mod tests {
         file.set_modified(SystemTime::now() - Duration::from_secs(60 * 24 * 60 * 60))
             .unwrap();
         let count = |reach| {
-            read_claude(claude.path(), &["/game".to_string()], reach)
+            read_claude(claude.path(), &["/game".to_string()], reach, &[])
                 .sessions
                 .len()
         };
         assert_eq!((count(RECENT), count(HISTORY)), (0, 1));
+    }
+
+    #[test]
+    fn what_a_factory_needs_comes_along_whatever_its_age_and_folder() {
+        let claude = tempfile::tempdir().unwrap();
+        let game = claude.path().join("-game");
+        let gone = claude.path().join("-game--claude-worktrees-gone");
+        let month_ago = SystemTime::now() - Duration::from_secs(30 * 24 * 60 * 60);
+        for folder in [&game, &gone] {
+            fs::create_dir(folder).unwrap();
+            for id in ["kept", "other"] {
+                let file = File::create(folder.join(format!("{id}-in-full.jsonl"))).unwrap();
+                file.set_modified(month_ago).unwrap();
+            }
+        }
+        fs::rename(gone.join("kept-in-full.jsonl"), gone.join("away.jsonl")).unwrap();
+        for id in 0..RECENT.max_sessions + 1 {
+            fs::write(game.join(format!("{id}.jsonl")), "{}\n").unwrap();
+        }
+        let read = |keep: &[&str]| {
+            let keep: Vec<_> = keep.iter().map(|id| id.to_string()).collect();
+            let cwds = ["/game".to_string()];
+            let sessions = read_claude_for_board(claude.path(), "/game", &cwds, &keep);
+            let older = sessions.into_iter().skip(RECENT.max_sessions);
+            older.map(|one| one.id).collect::<Vec<_>>()
+        };
+        assert!(read(&[]).is_empty());
+        assert_eq!(read(&["kept"]), ["kept-in-full"]);
+        assert_eq!(read(&["kept", "away", "nowhere"]), ["kept-in-full", "away"]);
     }
 
     #[test]
@@ -353,7 +413,7 @@ mod tests {
             for id in 0..n {
                 fs::write(folder.join(format!("{id}.jsonl")), "{}\n").unwrap();
             }
-            let found = read_claude(claude.path(), &["/game".to_string()], HISTORY);
+            let found = read_claude(claude.path(), &["/game".to_string()], HISTORY, &[]);
             assert_eq!(found.sessions.len(), HISTORY.max_sessions);
             assert_eq!(found.has_more, has_more);
         }
