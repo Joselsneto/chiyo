@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EMPTY_RECORD, type FactoryRecord, type Run, type Step } from "./domain/factory";
 import { drawn } from "./domain/factory-drawing";
+import { withBacklogOn, withTask } from "./domain/backlog";
 import { withDaily } from "./domain/daily";
 import { newRun } from "./domain/factory-run";
 import type { FactoryControl } from "./domain/factory-control";
@@ -26,6 +27,10 @@ const stop = vi.fn<FactoryControl["stop"]>();
 const decide = vi.fn<FactoryControl["decide"]>();
 const talk = vi.fn<FactoryControl["talk"]>();
 const setDaily = vi.fn<FactoryControl["setDaily"]>();
+const addToBacklog = vi.fn<FactoryControl["addToBacklog"]>();
+const removeFromBacklog = vi.fn<FactoryControl["removeFromBacklog"]>();
+const setBacklogOn = vi.fn<FactoryControl["setBacklogOn"]>();
+const backlogActions = { addToBacklog, removeFromBacklog, setBacklogOn };
 
 function Page({ error }: { error: string | null }) {
   const [shown, setShown] = useState(record);
@@ -42,7 +47,7 @@ function Page({ error }: { error: string | null }) {
   return (
     <FactoryPage
       board={board}
-      control={{ record: shown, error, save, run, stop, decide, talk, setDaily }}
+      control={{ record: shown, error, save, run, stop, decide, talk, setDaily, ...backlogActions }}
       live={null}
       now={Date.now()}
       agentId={null}
@@ -134,7 +139,9 @@ async function drag(element: HTMLElement, from: [number, number], to: [number, n
 beforeEach(() => {
   path = `/game-${tests++}`;
   save.mockImplementation(async (factory) => update({ ...record, factory }));
-  for (const action of [run, stop, decide, talk, setDaily]) action.mockResolvedValue();
+  for (const action of [run, stop, decide, talk, setDaily, ...Object.values(backlogActions)]) {
+    action.mockResolvedValue();
+  }
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -690,4 +697,64 @@ it("shows an agent at work even when more work already waits for it", async () =
     running({ agentId: "Builder", state: "working" }, { agentId: "Builder", state: "ready", startedAt: null }),
   );
   expect(machine("Builder").getAttribute("aria-label")).toContain("Working");
+});
+
+const backlog = () => document.querySelector<HTMLElement>(".backlog")!;
+const newTask = () => backlog().querySelector("textarea")!;
+const backlogSays = () => backlog().querySelector("summary")!.textContent;
+const withTasks = (start: FactoryRecord, ...tasks: string[]) =>
+  tasks.reduce((next, task) => withTask(next, task, task), start);
+
+it("adds tasks to the backlog one after the other, and starts it with one click", async () => {
+  addToBacklog.mockImplementation(async (task) => update(withTask(record, task, task)));
+  setBacklogOn.mockImplementation(async () => update(withBacklogOn(record)));
+  await open(withLine());
+  expect(backlogSays()).toBe("Backlog Empty");
+  expect(button("Start the backlog")).toBeUndefined();
+  for (const text of ["Level one", "Level two"]) {
+    await fill(newTask(), text);
+    await click(button("Add"));
+    expect(newTask().value).toBe("");
+    expect(document.activeElement).toBe(newTask());
+  }
+  expect([...backlog().querySelectorAll("li p")].map((one) => one.textContent)).toEqual([
+    "Level one",
+    "Level two",
+  ]);
+  expect(backlogSays()).toBe("Backlog: 2 tasks Not started");
+  await click(button("Start the backlog"));
+  expect(setBacklogOn.mock.lastCall).toEqual([true]);
+  expect(button("Pause the backlog").disabled).toBe(false);
+});
+
+it("takes tasks during a run, and says that stopping it pauses the backlog", async () => {
+  const going = running({ agentId: "Planner", state: "working" });
+  await open(withTasks(going, "Level two"));
+  expect(button("Start after this task").disabled).toBe(false);
+  await act(async () => update(withBacklogOn(record)));
+  expect(backlogSays()).toBe("Backlog: 1 task The next one starts when this task ends");
+  await click(button("Stop"));
+  expect(document.querySelector(".stop")!.textContent).toContain("The backlog is paused too.");
+});
+
+it("removes a task from the backlog, keeps the focus in the page, and says why it could not", async () => {
+  await open(withTasks(withLine(), "Level one", "Level two"));
+  const remove = (name: string) =>
+    document.querySelector<HTMLElement>(`[aria-label="Remove ${name}"]`)!;
+  await click(remove("Level one"));
+  expect(removeFromBacklog.mock.lastCall).toEqual(["Level one"]);
+  expect(document.activeElement).toBe(newTask());
+  removeFromBacklog.mockRejectedValue("This task is no longer in the backlog.");
+  await click(remove("Level two"));
+  expect(backlog().querySelector("[role=alert]")!.textContent).toContain("no longer in the backlog");
+});
+
+it("says why the backlog cannot start, and lets it be paused even then", async () => {
+  await open(withTasks(withLine({ factory: drawn("A>B B>A") }), "Level one"));
+  expect(backlogSays()).toContain("It cannot start. Every agent is in a loop");
+  expect(button("Start the backlog").disabled).toBe(true);
+  await act(async () => update({ ...record, backlog: { ...record.backlog!, on: true } }));
+  save.mockRejectedValue("The disk is full");
+  await click(button("Pause the backlog"));
+  expect(setBacklogOn.mock.lastCall).toEqual([false]);
 });

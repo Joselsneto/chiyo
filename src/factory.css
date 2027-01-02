@@ -715,31 +715,53 @@ main:has(.factory) {
   -webkit-line-clamp: 3;
 }
 
-.daily {
+:is(.daily, .backlog) {
   display: grid;
   gap: 6px;
   margin-top: 18px;
   overflow-wrap: anywhere;
 }
 
-.daily [data-status] {
+:is(.daily, .backlog) [data-status] {
   color: var(--tone);
 }
 
-.daily form {
+:is(.daily, .backlog) form {
   display: grid;
   gap: 10px;
   max-width: 720px;
   margin-top: 10px;
 }
 
-.daily form > *,
-.daily .actions {
+:is(.daily, .backlog) form > *,
+:is(.daily, .backlog) .actions {
   margin: 0;
 }
 
 .daily textarea {
   margin-top: 4px;
+}
+
+.backlog ol {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+  margin: 10px 0;
+  padding-left: 24px;
+}
+
+.backlog li > * {
+  vertical-align: top;
+}
+
+.backlog li button {
+  padding-block: 0;
+}
+
+.backlog li .task {
+  display: inline-block;
+  width: calc(100% - 100px);
+  margin: 0;
 }
 
 .daily .choices input {

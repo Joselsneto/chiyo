@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { AgentPanel } from "./AgentPanel";
 import { backend } from "./backend";
+import { BacklogList } from "./BacklogList";
+import { backlogOf } from "./domain/backlog";
 import { activeRun, sessionOf } from "./domain/factory";
 import { DailyStart } from "./DailyStart";
 import type { FactoryControl } from "./domain/factory-control";
@@ -137,6 +139,25 @@ export function FactoryPage(props: {
           onSelect={(id) => {
             setSelected(id);
             focus(".panel");
+          }}
+        />
+      )}
+
+      {(editor.factory.agents.length > 0 || backlogOf(record).tasks.length > 0) && (
+        <BacklogList
+          path={project.path}
+          factory={editor.factory}
+          record={record}
+          onAdd={control.addToBacklog}
+          onRemove={async (id) => {
+            await control.removeFromBacklog(id);
+            focus(".backlog textarea");
+          }}
+          onTurn={async (on) => {
+            // Pausing must not depend on anything else.
+            if (on) await editor.save();
+            await control.setBacklogOn(on);
+            if (on) editor.forgetUndo();
           }}
         />
       )}

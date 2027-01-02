@@ -1,9 +1,12 @@
 import { backend } from "./backend";
+import { takeNext, withBacklogOff, withBacklogOn, withoutTask, withTask } from "./domain/backlog";
 import { whatIsDue, withDaily } from "./domain/daily";
 import {
   activeRun,
   EMPTY_RECORD,
+  lastStep,
   sessionOf,
+  unseenRuns,
   type FactoryRecord,
   type Run,
   type Step,
@@ -202,8 +205,17 @@ export function keepFactories() {
       const due = whatIsDue(latest, Date.now());
       if (!due) return latest;
       const next = { ...latest, daily: due.daily };
-      return due.starts ? withNewRun(next, path, due.daily.task, undefined, true) : next;
+      return due.starts ? withNewRun(next, path, due.daily.task, { byItself: true }) : next;
     }).catch((cause) => show(path, { error: messageOf(cause) }));
+  };
+
+  /** Starts the next task of the backlog if the last one ended. Called at each refresh. */
+  const startNext = async (path: string) => {
+    const { record } = keptOf(path);
+    if (!record.backlog?.on || activeRun(record)) return;
+    await change(path, (latest) => withNext(latest, path, { followsOn: true })).catch((cause) =>
+      show(path, { error: messageOf(cause) }),
+    );
   };
 
   /**
@@ -259,7 +271,7 @@ export function keepFactories() {
         change(path, (latest) => {
           if (activeRun(latest)) throw "A task is already going through this factory.";
           if (!task.trim()) throw "Write the task first.";
-          return withNewRun(latest, path, task.trim(), startAt);
+          return withNewRun(latest, path, task.trim(), {}, startAt);
         }),
       async stop() {
         const atWork: AtWork[] = [];
@@ -268,7 +280,8 @@ export function keepFactories() {
           if (!run) return latest;
           // One that is still starting is stopped as soon as it answers.
           atWork.push(...agentsAtWork(run));
-          return withRun(latest, run.id, (one) => stopped(one, Date.now()));
+          // Whoever stops a task does not expect another one to start.
+          return withBacklogOff(withRun(latest, run.id, (one) => stopped(one, Date.now())));
         });
         await stopAgents(atWork);
       },
@@ -299,6 +312,15 @@ export function keepFactories() {
         }));
       },
       setDaily: (daily) => change(path, (latest) => withDaily(latest, daily, Date.now())),
+      addToBacklog(task) {
+        const id = crypto.randomUUID();
+        return change(path, (latest) => withTask(latest, id, task));
+      },
+      removeFromBacklog: (taskId) => change(path, (latest) => withoutTask(latest, taskId)),
+      setBacklogOn: (on) =>
+        change(path, (latest) =>
+          on ? withNext(withBacklogOn(latest), path, {}) : withBacklogOff(latest),
+        ),
     };
   };
 
@@ -306,6 +328,7 @@ export function keepFactories() {
     load,
     move,
     startDaily,
+    startNext,
     control,
     all: () => all,
     subscribe(listener: () => void) {
@@ -317,8 +340,9 @@ export function keepFactories() {
 
 /** The sessions a factory needs to see, even when there are many more recent ones. */
 export function sessionsOf({ runs, chats }: FactoryRecord): string[] {
-  const steps = runs[0]?.steps.flatMap(({ sessionId }) => sessionId ?? []) ?? [];
-  return [...steps, ...Object.values(chats)];
+  const [, ...earlier] = unseenRuns(runs);
+  const steps = [...(runs[0]?.steps ?? []), ...earlier.map(lastStep)];
+  return [...steps.flatMap((step) => step?.sessionId ?? []), ...Object.values(chats)];
 }
 
 const isStarting = ({ state }: Step) => state === "starting";
@@ -327,13 +351,24 @@ function withNewRun(
   record: FactoryRecord,
   path: string,
   task: string,
+  /** What started it, if it was not the person. */
+  by: Pick<Run, "byItself" | "followsOn">,
   startAt?: string,
-  byItself?: true,
 ): FactoryRecord {
   const id = crypto.randomUUID();
   const run = newRun({ id, path }, task, record.factory, startAt, Date.now());
-  const begun = byItself ? { ...run, byItself } : run;
-  return { ...record, runs: [begun, ...record.runs].slice(0, MAX_RUNS) };
+  return { ...record, runs: [{ ...run, ...by }, ...record.runs].slice(0, MAX_RUNS) };
+}
+
+/** Leaving the backlog and starting are one change, so that no task is lost or starts twice. */
+function withNext(
+  record: FactoryRecord,
+  path: string,
+  by: Pick<Run, "followsOn">,
+): FactoryRecord {
+  const next = takeNext(record);
+  if (!next) return record;
+  return next.task === null ? next.record : withNewRun(next.record, path, next.task, by);
 }
 
 /** The same record if the run did not change, so that nothing is saved. */

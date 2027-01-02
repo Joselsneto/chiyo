@@ -3,7 +3,7 @@ import { backend } from "./backend";
 import { activeRun, EMPTY_RECORD, type Agent, type FactoryRecord } from "./domain/factory";
 import { drawn } from "./domain/factory-drawing";
 import { GO_ON } from "./domain/factory-prompt";
-import { keepFactories } from "./factories";
+import { keepFactories, sessionsOf } from "./factories";
 import type { Message, Session, SessionState } from "./domain/types";
 
 const PATH = "/projects/game";
@@ -928,4 +928,146 @@ it("does not mix up an agent with the one that started when it was tried again",
   await flush();
   await refresh(factory);
   expect(disk[PATH]?.runs[0]?.steps).toMatchObject([{ state: "working", sessionId: "s2" }]);
+});
+
+/** A factory of one agent, so that a run ends with one session. */
+async function withTasks(...tasks: string[]) {
+  disk[PATH] = withFactory("A>dock");
+  const factory = await open();
+  for (const task of tasks) await factory.control().addToBacklog(task);
+  return {
+    ...factory,
+    /** What the board does at each refresh. */
+    async refresh(...seen: Session[]) {
+      await factory.see(...seen);
+      await factory.startNext(PATH);
+      await flush();
+    },
+  };
+}
+const left = () => disk[PATH]!.backlog?.tasks.map(({ task }) => task);
+const tasksRun = () => disk[PATH]!.runs.map(({ task }) => task);
+
+it("goes through the backlog in order, one task at a time, after one click", async () => {
+  const factory = await withTasks("One", "Two", " Three ");
+  await factory.refresh();
+  expect(start).not.toHaveBeenCalled();
+
+  await factory.control().setBacklogOn(true);
+  await flush();
+  expect([tasksRun(), left()]).toEqual([["One"], ["Two", "Three"]]);
+  await factory.refresh(session("s1", "working"));
+  expect(start).toHaveBeenCalledOnce();
+
+  await factory.refresh(session("s1"));
+  expect([tasksRun(), left()]).toEqual([["Two", "One"], ["Three"]]);
+  await factory.control().addToBacklog("Four");
+  await factory.refresh(session("s2"));
+  await factory.refresh(session("s3"));
+  expect(tasksRun()).toEqual(["Four", "Three", "Two", "One"]);
+  await factory.refresh(session("s4"));
+  expect(disk[PATH]!.backlog).toEqual({ tasks: [], on: false });
+  expect(start).toHaveBeenCalledTimes(4);
+  // The person clicked for the first one.
+  expect(disk[PATH]!.runs.map(({ followsOn }) => followsOn)).toEqual([true, true, true, undefined]);
+});
+
+it("starts the backlog after the task that is going on", async () => {
+  const factory = await withTasks("Two");
+  await factory.control().run("One");
+  await flush();
+  await factory.control().setBacklogOn(true);
+  expect(tasksRun()).toEqual(["One"]);
+  await factory.refresh(session("s1"));
+  expect(tasksRun()).toEqual(["Two", "One"]);
+});
+
+it("a task that waits for the person holds the backlog", async () => {
+  const factory = await withTasks("One", "Two");
+  start.mockRejectedValueOnce("Not trusted");
+  await factory.control().setBacklogOn(true);
+  await flush();
+  await factory.refresh();
+  expect([tasksRun(), left()]).toEqual([["One"], ["Two"]]);
+  await factory.control().decide(activeRun(disk[PATH]!)!.steps[0]!.id, { kind: "pass", outcome: null });
+  await factory.refresh();
+  expect(tasksRun()).toEqual(["Two", "One"]);
+});
+
+it("pausing lets the task end, and stopping it pauses the backlog", async () => {
+  const factory = await withTasks("One", "Two", "Three");
+  await factory.control().setBacklogOn(true);
+  await flush();
+  await factory.control().setBacklogOn(false);
+  await factory.refresh(session("s1"));
+  expect([tasksRun(), left()]).toEqual([["One"], ["Two", "Three"]]);
+  expect(stop).not.toHaveBeenCalled();
+
+  await factory.control().setBacklogOn(true);
+  await flush();
+  await factory.control().stop();
+  await factory.refresh(session("s2"));
+  expect(disk[PATH]!.backlog).toMatchObject({ on: false, tasks: [{ task: "Three" }] });
+  expect(start).toHaveBeenCalledTimes(2);
+});
+
+it("two Chiyos open, or one opened again, start each task of the backlog once", async () => {
+  const factory = await withTasks("One", "Two");
+  await factory.control().setBacklogOn(true);
+  await flush();
+  const other = await open();
+  await Promise.all([factory.see(session("s1")), other.see(session("s1"))]);
+  await Promise.all([factory.startNext(PATH), other.startNext(PATH), factory.startNext(PATH)]);
+  await flush();
+  const again = await open();
+  await again.startNext(PATH);
+  await flush();
+  expect(start).toHaveBeenCalledTimes(2);
+  expect([tasksRun(), left()]).toEqual([["Two", "One"], []]);
+});
+
+it("keeps the task in the backlog when its start could not be saved", async () => {
+  const factory = await withTasks("One", "Two");
+  await factory.control().setBacklogOn(true);
+  await flush();
+  await factory.see(session("s1"));
+  save.mockRejectedValueOnce("The disk is full");
+  await factory.startNext(PATH);
+  expect(factory.control().error).toBe("The disk is full");
+  expect(left()).toEqual(["Two"]);
+  expect(start).toHaveBeenCalledOnce();
+  await factory.refresh();
+  expect([tasksRun(), left()]).toEqual([["Two", "One"], []]);
+});
+
+it("does not start a backlog that cannot run, and turns it off if the factory was changed", async () => {
+  const factory = await withTasks();
+  await expect(factory.control().setBacklogOn(true)).rejects.toBe("Add a task first.");
+  await expect(factory.control().addToBacklog("  ")).rejects.toBe("Write the task first.");
+  await factory.control().addToBacklog("One");
+  await factory.control().addToBacklog("Two");
+  await factory.control().setBacklogOn(true);
+  await flush();
+  await factory.control().save(EMPTY_RECORD.factory);
+  await factory.refresh(session("s1"));
+  expect(disk[PATH]!.backlog).toMatchObject({ on: false, tasks: [{ task: "Two" }] });
+  await expect(factory.control().setBacklogOn(true)).rejects.toBe("Add an agent first.");
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it("removes a task, and says so if it already started", async () => {
+  const factory = await withTasks("One", "Two");
+  const [one, two] = disk[PATH]!.backlog!.tasks;
+  await factory.control().removeFromBacklog(two!.id);
+  expect(left()).toEqual(["One"]);
+  await factory.control().setBacklogOn(true);
+  await expect(factory.control().removeFromBacklog(one!.id)).rejects.toContain("no longer in the backlog");
+});
+
+it("the sessions of a backlog that hold a result stay on the board", async () => {
+  const factory = await withTasks("One", "Two");
+  await factory.control().setBacklogOn(true);
+  await flush();
+  await factory.refresh(session("s1"));
+  expect(sessionsOf(disk[PATH]!)).toEqual(["s2", "s1-whole"]);
 });
