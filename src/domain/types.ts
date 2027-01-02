@@ -30,6 +30,16 @@ export interface Session {
 }
 
 /** What the provider needs to continue a session. */
+/** Something the person can choose when starting a session, as its provider offers it. */
+export interface Choice {
+  id: string;
+  label: string;
+  options: { value: string; label: string }[];
+}
+
+/** The chosen value of each `Choice`, by its id. Without one, the person's own settings apply. */
+export type Chosen = Record<string, string>;
+
 export interface Reply {
   id: string;
   cwd: string;

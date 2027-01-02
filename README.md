@@ -59,6 +59,8 @@ folder. The agent keeps working even if you close Chiyo, and shows up on the boa
 
 - It runs with the permissions you already set for Claude Code. When it asks for one you have not
   given, use **Copy command** and answer it in the terminal.
+- **Model** and **Effort** apply to that session only, and the next one starts from the same choice.
+  **Default** leaves it to your Claude Code settings.
 - In a git repository, Claude Code makes its changes in a separate worktree, not in your copy.
 - The first time in a folder, run `claude` there once and accept the trust prompt.
 
