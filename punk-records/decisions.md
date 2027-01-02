@@ -8,6 +8,11 @@
   they drew send the next prompts, because asking at each step would not be automation. What keeps it
   in hand: each agent has the person's own permissions and no more, works at most 3 times by itself,
   and a missing or failed result stops and asks. Nothing is guessed.
+- **A backlog goes one task at a time, and one that waits for the person holds the rest:** skipping it
+  would leave two runs open in one factory, and what stopped one task often stops the next. The task
+  leaves the backlog in the same save that starts its run, so it is never lost or started twice.
+- **The result of each backlog task waits on the board:** a newer session usually means that the person
+  followed the older one, but here it was Chiyo that started it.
 - **A step that may have started is never started again by Chiyo:** two agents doing the same work is
   worse than a run that waits. So "starting" is saved first, and only the person can retry.
 - **A usage limit is the only failure that Chiyo gets over by itself:** it says when it ends, and the

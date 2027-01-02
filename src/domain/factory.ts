@@ -92,6 +92,8 @@ export interface Run {
   ceiling?: number;
   /** Nobody clicked: the time of its `Daily` came. */
   byItself?: true;
+  /** Nobody clicked: it was the next in the backlog when the one before it ended. */
+  followsOn?: true;
 }
 
 /** A task that starts by itself every day, while Chiyo is open. */
@@ -108,6 +110,13 @@ export interface Daily {
   missed: { at: number; why: string } | null;
 }
 
+/** Tasks that wait for their turn, the next one first. */
+export interface Backlog {
+  tasks: { id: string; task: string }[];
+  /** When a run ends, the next task starts. */
+  on: boolean;
+}
+
 /** Everything Chiyo keeps about a project's factory. */
 export interface FactoryRecord {
   /** One more each time it is saved. Another Chiyo, open at the same time, may save it too. */
@@ -119,6 +128,8 @@ export interface FactoryRecord {
   chats: Record<string, string>;
   /** Not there until the person sets one. A Chiyo that does not know it yet leaves it as it is. */
   daily?: Daily;
+  /** The same. Not there until the person adds a task. */
+  backlog?: Backlog;
 }
 
 /**
@@ -244,7 +255,7 @@ export function sessionOf({ sessionId }: Pick<Step, "sessionId">, sessions: Sess
 /** Throws if what was stored is not a record. An empty one in its place would erase it. */
 export function parseFactory(stored: unknown): FactoryRecord {
   if (stored === null) return EMPTY_RECORD;
-  const { version, factory, runs, chats, daily } = stored as Partial<FactoryRecord>;
+  const { version, factory, runs, chats, daily, backlog } = stored as Partial<FactoryRecord>;
   const isFactory = (one: Partial<Factory> | undefined) =>
     Array.isArray(one?.agents) && Array.isArray(one.belts);
   const isRun = (run: Partial<Run> | null) => isFactory(run?.factory) && Array.isArray(run?.steps);
@@ -254,7 +265,11 @@ export function parseFactory(stored: unknown): FactoryRecord {
       isTime(daily.time) &&
       typeof daily.since === "number" &&
       Array.isArray(daily.startedOn));
-  if (typeof version !== "number" || !isFactory(factory) || !Array.isArray(runs) || !runs.every(isRun) || !chats || !isDaily) {
+  const isBacklog =
+    !backlog ||
+    (Array.isArray(backlog.tasks) && backlog.tasks.every((one) => typeof one?.task === "string"));
+  const isWhole = Array.isArray(runs) && runs.every(isRun) && chats && isDaily && isBacklog;
+  if (typeof version !== "number" || !isFactory(factory) || !isWhole) {
     throw "This project's factory was saved in a way Chiyo does not understand.";
   }
   return stored as FactoryRecord;
@@ -266,6 +281,20 @@ export const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
 export function pausedUntil(run: Run): number | null {
   const paused = run.endedAt === null ? run.steps.filter(({ state }) => state === "paused") : [];
   return paused.length > 0 ? Math.max(...paused.map(({ resumesAt }) => resumesAt ?? 0)) : null;
+}
+
+/** The one that ended last. Once the run ends, its result is the one for the person. */
+export function lastStep({ steps }: Run): Step | undefined {
+  return [...steps].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
+}
+
+/**
+ * The last run, and the ones before it that the backlog followed with another. The person did not
+ * have to look at their results for that.
+ */
+export function unseenRuns(runs: Run[]): Run[] {
+  const begun = runs.findIndex(({ followsOn }) => !followsOn);
+  return begun < 0 ? runs : runs.slice(0, begun + 1);
 }
 
 /** The run that is going on, if any. */

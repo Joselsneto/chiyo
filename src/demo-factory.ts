@@ -26,7 +26,8 @@ interface DemoSession {
 const sessions = new Map<string, DemoSession>();
 
 function beginSession(project: string, folder: string, prompt: string, now: number): DemoSession {
-  const id = `demo-${sessions.size + 1}`;
+  // All of the same length, because a session is found by the beginning of its id.
+  const id = `demo-${`${sessions.size + 1}`.padStart(4, "0")}`;
   const isNewFolder = folder === project && !/plan|watch|scout/i.test(prompt.split(":")[0] ?? "");
   const worktree = folder.split("/.claude/worktrees/")[1];
   const name = isNewFolder ? id : worktree;
@@ -262,8 +263,16 @@ const PLAYED: Record<string, (path: string) => FactoryRecord> = {
   "lighthouse-puzzle": () =>
     dailyRecord("Play a random level, and say what is unclear", -90, "The last task was still going on."),
   "tide-clock": () => ({ ...EMPTY_RECORD, factory: LINE }),
-  "receipt-bot": (path) =>
-    playedRun(path, "Add a dark theme", LINE, [PLAN, BUILT, CHANGES]),
+  "receipt-bot": (path) => ({
+    ...playedRun(path, "Add a dark theme", LINE, [PLAN, BUILT, CHANGES]),
+    backlog: {
+      on: true,
+      tasks: [
+        { id: "csv", task: "Export the month as CSV" },
+        { id: "photo", task: "Say why a photo could not be read" },
+      ],
+    },
+  }),
   "workshop-site": (path) =>
     playedRun(path, "Let people book a visit", LINE_WITH_APPROVAL, [PLAN]),
   "recipe-box": (path) =>

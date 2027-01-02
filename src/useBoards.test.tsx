@@ -99,3 +99,18 @@ it("starts a factory by itself at its time, and tells it like any other run", as
   await wait(180_000);
   expect(notify.mock.calls.filter(([{ title }]) => title === "tide-clock")).toHaveLength(1);
 });
+
+it("goes through a backlog by itself, and calls the person for the result of each task", async () => {
+  for (const task of ["Show the moon", "Show the sun"]) {
+    await act(() => boards.factoryOf(PATH).addToBacklog(task));
+  }
+  await act(() => boards.factoryOf(PATH).setBacklogOn(true));
+  await wait(300_000);
+  const { runs, backlog } = boards.factoryOf(PATH).record;
+  expect(runs.slice(0, 2).map(({ task }) => task)).toEqual(["Show the sun", "Show the moon"]);
+  expect(runs[0]?.endedAt).not.toBeNull();
+  expect(backlog).toEqual({ tasks: [], on: false });
+  const shown = itemsOf(PATH)!;
+  expect(shown).toContain("Reviewer: Show the moon. Claude Code ended its turn");
+  expect(shown).toContain("Reviewer: Show the sun. Claude Code ended its turn");
+});

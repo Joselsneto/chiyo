@@ -235,6 +235,22 @@ describe("a factory's run on the board", () => {
     expect(board(sessions, { ...run, stopped: true }).items).toEqual([]);
   });
 
+  it("shows the result of each task that the backlog followed with another", () => {
+    const sessions = ["s1", "s2", "s3"].map((id) => session({ id, state: "finished" }));
+    const [third, second, first] = steps(["done", "s3"], ["done", "s2"], ["done", "s1"]).map(
+      (run) => ({ ...run, endedAt: NOW }),
+    );
+    const ids = (...runs: Run[]) => board(sessions, ...runs).items.map(({ id }) => id).sort();
+    const followsOn = true;
+    expect(ids({ ...third!, followsOn }, { ...second!, followsOn }, first!)).toEqual([
+      "session-s1",
+      "session-s2",
+      "session-s3",
+    ]);
+    // To start the last one, the person was there.
+    expect(ids(third!, { ...second!, followsOn }, first!)).toHaveLength(2);
+  });
+
   it("stopping the session of a step, which writes to its file, is not news", () => {
     const one = session({ id: "s1", state: "finished", isIdle: true });
     const stopped = { ...one, isIdle: false, lastActivity: NOW };

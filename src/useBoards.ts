@@ -66,6 +66,8 @@ export function useBoards() {
           await factories.move(path, sessions, startedAt);
           // Only now is it known whether the last task ended.
           await factories.startDaily(path, sessions);
+          // After it, because a time that passes does not come back, and the backlog can wait.
+          await factories.startNext(path);
           const next = await readProject(path, startedAt, read, cache.current[path], force);
           // A forced one started meanwhile, and this one may still have a PR that was just merged.
           if (turn !== lastRefresh.current) return;

@@ -61,7 +61,7 @@ export function RunBar(props: {
         {working.length > 0 && <p data-status="working">{whoWorks(working, now)}</p>}
         <p className="muted task">{run.task}</p>
       </div>
-      <Stop onStop={onStop} />
+      <Stop onStop={onStop} pauses={record.backlog?.on ?? false} />
     </div>
   );
 }
@@ -147,7 +147,7 @@ function NewRun(props: {
 }
 
 /** It ends the work of whoever is in the middle of it, so it asks first. */
-function Stop({ onStop }: { onStop: () => Promise<void> }) {
+function Stop({ onStop, pauses }: { onStop: () => Promise<void>; pauses: boolean }) {
   const [asking, setAsking] = useState<boolean | null>(null);
   const { busy, error, act } = useAction();
   if (!asking) {
@@ -159,7 +159,9 @@ function Stop({ onStop }: { onStop: () => Promise<void> }) {
   }
   return (
     <div className="stop">
-      <p>Stop the run and the agents working in it?</p>
+      <p>
+        Stop the run and the agents working in it?{pauses && " The backlog is paused too."}
+      </p>
       {error && (
         <p className="error" role="alert">
           {error}

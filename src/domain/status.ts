@@ -1,4 +1,4 @@
-import { activeRun, sessionOf, type Run, type Step } from "./factory";
+import { activeRun, lastStep, sessionOf, unseenRuns, type Run, type Step } from "./factory";
 import { timeOfDay } from "./time";
 import { toTitle } from "./title";
 import type {
@@ -32,15 +32,14 @@ export function buildBoard(
   runs: Run[] = [],
 ): ProjectBoard {
   const sessions = read.map((session) => asInRun(session, runs, now));
-  const [run] = runs;
   const shown = sessions.filter((session) => !isCovered(session, runs));
-  const inRun = shown.filter((session) => run && stepOf(session, run));
-  const others = shown.filter((session) => !inRun.includes(session));
+  const inRuns = unseenRuns(runs).map((run) => shown.filter((session) => stepOf(session, run)));
+  const others = shown.filter((session) => !inRuns.flat().includes(session));
   const items = [
     ...(pullRequests ?? []).flatMap(pullRequestItem),
     ...stepItems(runs, sessions),
     // Apart, because what a run does is not a sign that the person followed another conversation.
-    ...[inRun, others].flatMap((some) => sessionItems(some, now, dismissed)),
+    ...[...inRuns, others].flatMap((some) => sessionItems(some, now, dismissed)),
   ].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.since - a.since);
   const activity = [
     ...sessions.map((session) => session.lastActivity),
@@ -198,8 +197,7 @@ function isCovered(session: Session, runs: Run[]): boolean {
     const step = stepOf(session, run);
     // A limit that the run knows about is not a question for the person.
     if (!isOver && !(session.limit && step?.state !== "working")) return false;
-    const last = [...run.steps].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
-    return step !== undefined && (run.endedAt === null || run.stopped || step !== last);
+    return step !== undefined && (run.endedAt === null || run.stopped || step !== lastStep(run));
   });
 }
 

@@ -102,8 +102,8 @@ Chiyo itself never changes a project's files or a session's.
 Each project can have its own agents, connected by belts. You give the factory a task, each agent does
 its part, and its result goes to the next one.
 
-- **The run starts with your click, or at the time you set, and the belts you drew send the other
-  prompts.** Each agent is a normal Claude Code session, with the permissions you already set, and you can open and answer it.
+- **The run starts with your click, from the backlog you started, or at the time you set, and the belts
+  you drew send the other prompts.** Each agent is a normal Claude Code session, with the permissions you already set, and you can open and answer it.
 - A belt can always carry, or only for one outcome, such as `approved` or `changes`. The agent is asked
   to say which. If it does not, you choose.
 - An agent with several results on the way waits for all of them. Branches work at the same time.
@@ -137,6 +137,14 @@ stops on the machine that has it.
   takes you to it: look at a result, choose where it goes, or try again. To have something changed
   first, answer in its conversation.
 - At the end, **See the result** opens what left the factory, and Chiyo says which branch has the work.
+- **Backlog**, above the floor, takes as many tasks as you want, also during a run. **Start the backlog**
+  once, and when a task ends the next one starts by itself.
+  - One task at a time, each one from the start of the factory. It does not wait for the PR of the one
+    before to be merged.
+  - A task that waits for you, or has a problem, holds the ones after it. So does a usage limit.
+  - **Pause the backlog** lets the task going on end. Stopping a task also pauses it.
+  - The result of each task waits for you on the board, among the last 10 runs.
+  - A factory that is still going through its backlog skips its start at a set time.
 - **Start every day at a set time**, above the floor, gives the factory the same task every day without a
   click, until you turn it off.
   - It goes by the computer's clock, and never starts twice on the same day, even if you change the time.
