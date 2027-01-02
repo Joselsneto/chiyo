@@ -616,3 +616,15 @@ it("shows what each step and the run spent, and when that is not all of it", asy
   await act(async () => update(ended({ ...done, agentId: "Planner" })));
   expect(log()).not.toContain("tokens");
 });
+
+it("an agent that did not start at the ceiling asks to go on, without a problem", async () => {
+  const error = "The agents already worked 20 times in this run.";
+  await open(running({ agentId: "Builder", state: "failed", startedAt: null, atCeiling: true, error }));
+  expect(document.body.textContent).toContain("Builder is waiting for you");
+  expect(document.body.textContent).not.toContain("problem");
+  await click(button("Asks to go on"));
+  expect(document.querySelector(".panel .error")).toBeNull();
+  expect(button("Try again")).toBeUndefined();
+  await click(button("Go on"));
+  expect(decide).toHaveBeenCalledWith("s0", { kind: "retry" });
+});

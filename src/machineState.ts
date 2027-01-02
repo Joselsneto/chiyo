@@ -50,6 +50,7 @@ function stepState(step: Step, run: Run, sessions: Session[]): MachineState {
     case "paused":
       return { status: "idle", label: `Paused until ${timeOfDay(step.resumesAt ?? 0)}`, box: "bench" };
     case "failed":
+      if (step.atCeiling) return { status: "waiting", label: "Asks to go on", box: "entrance" };
       return { status: "problem", label: "Has a problem", box: "bench" };
     case "done":
       return { ...IDLE, label: step.result === null ? "Skipped" : "Done" };

@@ -1,6 +1,7 @@
 //! Picks a few fields from every line of a session, for what the end of its file cannot tell.
 //! Only what was asked for leaves this side: whole files reach hundreds of MB.
 
+use serde::de::IgnoredAny;
 use serde_json::Value;
 use std::{
     fs::{self, File},
@@ -12,6 +13,7 @@ const BUFFER: usize = 1024 * 1024;
 
 /// The fields, as JSON pointers, of each line with one of `marks` in it, in the session's file and
 /// in the ones of its subagents. Any part that cannot be read is an error, never a shorter answer.
+/// So is any line that was cut, as when its process was killed: the mark may be in what is missing.
 pub fn read(session: &Path, marks: &[String], fields: &[String]) -> Result<Vec<Vec<Value>>> {
     let mut files = vec![session.to_path_buf()];
     add_files(&session.with_extension("").join("subagents"), &mut files)?;
@@ -25,6 +27,8 @@ pub fn read(session: &Path, marks: &[String], fields: &[String]) -> Result<Vec<V
                 let data: Value = serde_json::from_str(&text)?;
                 let pick = |field: &String| data.pointer(field).cloned().unwrap_or_default();
                 found.push(fields.iter().map(pick).collect());
+            } else {
+                serde_json::from_str::<IgnoredAny>(&text)?;
             }
             line.clear();
         }
@@ -91,7 +95,17 @@ mod tests {
     fn what_cannot_be_read_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         assert!(read_in(dir.path()).is_err());
-        fs::write(dir.path().join("s.jsonl"), "{\"cost\":{}}\n{\"cost\":{\"o").unwrap();
-        assert!(read_in(dir.path()).is_err());
+        for cut in [
+            "{\"cost\":{\"o",
+            "{\"id\":\"a\"",
+            "{\"id\":\"a\"{\"id\":\"b\"}\n",
+        ] {
+            fs::write(
+                dir.path().join("s.jsonl"),
+                format!("{{\"cost\":{{}}}}\n{cut}"),
+            )
+            .unwrap();
+            assert!(read_in(dir.path()).is_err(), "{cut}");
+        }
     }
 }

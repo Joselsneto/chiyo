@@ -800,3 +800,30 @@ it("a daily run says what it spent, asks at 20 steps, and then the next day it d
   expect(start).toHaveBeenCalledTimes(20);
   expect(disk[PATH]!.daily!.missed!.why).toBe("The last task was waiting for you.");
 });
+
+it("the run goes on when what a step spent takes too long, and a late answer changes nothing", async () => {
+  vi.useFakeTimers();
+  try {
+    const late = pending<number>();
+    tokens.mockReturnValueOnce(late.promise);
+    const factory = await open();
+    await factory.control().run("Task");
+    await vi.advanceTimersByTimeAsync(0);
+    void factory.see(session("s1"));
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(statesIn(disk[PATH]!)).toEqual(["A working"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+    log = [];
+    late.resolve(84_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toEqual([]);
+    expect(disk[PATH]!.runs[0]!.steps[0]!.tokens).toBeUndefined();
+    // One that answers in time leaves no timer behind.
+    await factory.see(session("s2"));
+    expect(statesIn(disk[PATH]!)).toEqual(["A done", "B done"]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

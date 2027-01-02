@@ -85,7 +85,7 @@ function Spent({ run }: { run: Run }) {
   return (
     <p className="muted spent">
       {spent.isAll ? "" : "At least "}
-      {inTokens(spent.tokens)} in all, not counting what was read again
+      {inTokens(spent.tokens)} in all, not counting the conversation that agents reread before every action
     </p>
   );
 }
