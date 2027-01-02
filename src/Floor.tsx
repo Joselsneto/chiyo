@@ -88,109 +88,112 @@ export function Floor(props: {
   const over = pulling && agentAt(factory, pulling.to);
   return (
     <div className="floor-view" ref={view}>
-      <div
-        ref={floor}
-        className="floor"
-        role="group"
-        aria-label="Factory floor"
-        data-dragging={drag?.kind}
-        data-still={!isSeen || undefined}
-        style={{ width: plan.width, height: plan.height, marginLeft: spare, zoom }}
-      >
-        <Dock side="in" label="Tasks in" text={run?.task} spare={spare} />
-        <Dock
-          side="out"
-          label="Results out"
-          text={shipped.at(-1)?.result}
-          spare={spare}
-          boxes={Math.min(shipped.length, SHIPPED_SHOWN)}
-          isTarget={pulling !== null && !over && isOnShipping(pulling.to, plan)}
-        />
-        {cell && <div className="cell" style={{ left: placeOf(cell).x, top: placeOf(cell).y }} />}
-        <svg className="belts" width={plan.width} height={plan.height} aria-hidden="true">
-          <Belts
-            plan={plan}
-            used={new Set(deliveries.map(({ route }) => route))}
-            moving={new Set(onTheWay.map(({ route }) => route))}
-            onSelect={onSelect}
+      {/* It takes the room of the scaled floor. With "zoom" the boxes leave their belts in WebKit. */}
+      <div style={{ width: plan.width * zoom, height: plan.height * zoom, marginLeft: spare }}>
+        <div
+          ref={floor}
+          className="floor"
+          role="group"
+          aria-label="Factory floor"
+          data-dragging={drag?.kind}
+          data-still={!isSeen || undefined}
+          style={{ width: plan.width, height: plan.height, transform: `scale(${zoom})` }}
+        >
+          <Dock side="in" label="Tasks in" text={run?.task} spare={spare} />
+          <Dock
+            side="out"
+            label="Results out"
+            text={shipped.at(-1)?.result}
+            spare={spare}
+            boxes={Math.min(shipped.length, SHIPPED_SHOWN)}
+            isTarget={pulling !== null && !over && isOnShipping(pulling.to, plan)}
           />
-          {onTheWay.map(({ id, route }) => {
-            const path = plan.routes.find((one) => one.id === route)?.path;
+          {cell && <div className="cell" style={{ left: placeOf(cell).x, top: placeOf(cell).y }} />}
+          <svg className="belts" width={plan.width} height={plan.height} aria-hidden="true">
+            <Belts
+              plan={plan}
+              used={new Set(deliveries.map(({ route }) => route))}
+              moving={new Set(onTheWay.map(({ route }) => route))}
+              onSelect={onSelect}
+            />
+            {onTheWay.map(({ id, route }) => {
+              const path = plan.routes.find((one) => one.id === route)?.path;
+              return (
+                path && (
+                  <g key={id} className="travels" style={{ offsetPath: `path("${path}")` }}>
+                    <Box x={0} y={0} />
+                  </g>
+                )
+              );
+            })}
+          </svg>
+          {shown.agents.map((agent) => {
+            const { id, name } = agent;
+            const state = machineState(id, shown, run, sessions, sessionOf({ sessionId: chats[id] ?? null }, sessions));
+            const isHeld = moving?.agentId === id;
+            const at = isHeld ? heldAt(moving, factory) : placeOf(agent);
             return (
-              path && (
-                <g key={id} className="travels" style={{ offsetPath: `path("${path}")` }}>
-                  <Box x={0} y={0} />
-                </g>
-              )
-            );
-          })}
-        </svg>
-        {shown.agents.map((agent) => {
-          const { id, name } = agent;
-          const state = machineState(id, shown, run, sessions, sessionOf({ sessionId: chats[id] ?? null }, sessions));
-          const isHeld = moving?.agentId === id;
-          const at = isHeld ? heldAt(moving, factory) : placeOf(agent);
-          return (
-            <div
-              key={id}
-              className="machine"
-              data-agent={id}
-              data-status={state.status}
-              data-selected={selected === id || undefined}
-              data-target={(over?.id === id && over.id !== pulling?.agentId) || undefined}
-              data-held={isHeld || undefined}
-              data-expects={onTheWay.some(({ route }) => route.endsWith(`>${id}`)) || undefined}
-              style={{ left: at.x, top: at.y }}
-            >
-              <button
-                type="button"
-                className="body"
-                aria-label={`${name}: ${state.label}`}
-                aria-pressed={selected === id}
-                title={editing ? `${name}. Drag it, or use the arrow keys, to move it.` : name}
-                {...(editing && handlers("machine", id))}
-                onKeyDown={(event) => {
-                  const step = ARROWS[event.key];
-                  if (!step || !editing) return;
-                  event.preventDefault();
-                  editing.onMove(id, { x: agent.x + step.x, y: agent.y + step.y });
-                }}
-                onClick={() => onSelect(id)}
+              <div
+                key={id}
+                className="machine"
+                data-agent={id}
+                data-status={state.status}
+                data-selected={selected === id || undefined}
+                data-target={(over?.id === id && over.id !== pulling?.agentId) || undefined}
+                data-held={isHeld || undefined}
+                data-expects={onTheWay.some(({ route }) => route.endsWith(`>${id}`)) || undefined}
+                style={{ left: at.x, top: at.y }}
               >
-                <Machine name={name} detail={detailOf(agent)} state={state} />
-              </button>
-              {editing && (
                 <button
                   type="button"
-                  className="exit"
-                  aria-label={`Add an agent after ${name}`}
-                  title="Drag it to another agent to connect them, or click to add the next one."
-                  {...handlers("belt", id)}
-                  onClick={() => editing.onAddAfter(id)}
-                />
-              )}
-            </div>
-          );
-        })}
-        {/* Over the machines, so that none of them hides where a belt leads. */}
-        <div className="signs" aria-hidden="true">
-          {plan.routes.map(
-            ({ id, sign }) =>
-              sign && (
-                <span
-                  key={id}
-                  title={sign.text}
-                  style={{ left: sign.x, top: sign.y, maxWidth: sign.width }}
+                  className="body"
+                  aria-label={`${name}: ${state.label}`}
+                  aria-pressed={selected === id}
+                  title={editing ? `${name}. Drag it, or use the arrow keys, to move it.` : name}
+                  {...(editing && handlers("machine", id))}
+                  onKeyDown={(event) => {
+                    const step = ARROWS[event.key];
+                    if (!step || !editing) return;
+                    event.preventDefault();
+                    editing.onMove(id, { x: agent.x + step.x, y: agent.y + step.y });
+                  }}
+                  onClick={() => onSelect(id)}
                 >
-                  {sign.text}
-                </span>
-              ),
-          )}
-          {pulling && (
-            <svg width={plan.width} height={plan.height}>
-              <path className="pulled" d={pulledPath(factory, pulling)} />
-            </svg>
-          )}
+                  <Machine name={name} detail={detailOf(agent)} state={state} />
+                </button>
+                {editing && (
+                  <button
+                    type="button"
+                    className="exit"
+                    aria-label={`Add an agent after ${name}`}
+                    title="Drag it to another agent to connect them, or click to add the next one."
+                    {...handlers("belt", id)}
+                    onClick={() => editing.onAddAfter(id)}
+                  />
+                )}
+              </div>
+            );
+          })}
+          {/* Over the machines, so that none of them hides where a belt leads. */}
+          <div className="signs" aria-hidden="true">
+            {plan.routes.map(
+              ({ id, sign }) =>
+                sign && (
+                  <span
+                    key={id}
+                    title={sign.text}
+                    style={{ left: sign.x, top: sign.y, maxWidth: sign.width }}
+                  >
+                    {sign.text}
+                  </span>
+                ),
+            )}
+            {pulling && (
+              <svg width={plan.width} height={plan.height}>
+                <path className="pulled" d={pulledPath(factory, pulling)} />
+              </svg>
+            )}
+          </div>
         </div>
       </div>
     </div>
