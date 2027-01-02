@@ -1,4 +1,5 @@
 import type { SessionState } from "../domain/types";
+import { toTitle } from "../domain/title";
 import {
   describeAction,
   isRecord,
@@ -6,7 +7,6 @@ import {
   questionsIn,
   shellQuote,
   STALLED_AFTER_MS,
-  toTitle,
   type ParsedSession,
   type RawSession,
   type Said,

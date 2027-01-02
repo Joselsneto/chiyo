@@ -23,6 +23,9 @@ export function startedId(output: string): string {
 /** What Claude Code itself calls a session. */
 export const claudeId = (id: string) => id.replace(/^claude-code-/, "");
 
+export const stopSession = (id: string, cli: Pick<claudeCode.ClaudeCli, "live" | "stop">) =>
+  claudeCode.stopSession(claudeId(id), cli);
+
 /**
  * Large metadata can fill all the lines that were read, for as long as a reply takes to arrive.
  * Only then is it worth reading more of the file.

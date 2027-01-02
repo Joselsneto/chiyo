@@ -66,6 +66,7 @@ export interface Seen {
 
 /** Moves the run on, by what its sessions did since the last time. */
 export function advance(run: Run, seen: Seen[], now: number): Run {
+  if (run.endedAt !== null) return run;
   return startReady(
     seen.reduce((next, one) => observe(next, one, now), run),
     now,
