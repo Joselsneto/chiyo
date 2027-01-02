@@ -6,6 +6,8 @@ import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
 import type {
+  Choice,
+  Chosen,
   Dismissed,
   History,
   Project,
@@ -17,10 +19,13 @@ import type {
   Transcript,
 } from "./domain/types";
 import {
+  checkChosen,
+  parseChosen,
   parseLiveSessions,
   readConversation,
   readSession,
   sendReply,
+  START_CHOICES,
   type LiveSessions,
   type RawSession,
 } from "./providers";
@@ -35,13 +40,17 @@ export interface Backend {
   liveSessions(): Promise<LiveSessions | null>;
   sessions(path: string, now: number, live: LiveSessions | null): Promise<Session[]>;
   /** Slower than `sessions` and goes further back. Only for a project the person is looking at. */
-  history(path: string, now: number): Promise<History>;
+  history(path: string, now: number, live: LiveSessions | null): Promise<History>;
   /** Only for a session the person has open. */
   conversation(transcript: Transcript, range: Range): Promise<Stretch>;
   /** Who runs the sessions started from Chiyo. */
   newSessionProvider: string;
+  newSessionChoices: Choice[];
+  /** What was chosen for the last session, for the next one to start from. */
+  loadChosen(): Chosen;
+  saveChosen(chosen: Chosen): void;
   /** Resolves once the agent is running on its own. Throws the reason in plain language. */
-  startSession(path: string, prompt: string): Promise<void>;
+  startSession(path: string, prompt: string, chosen: Chosen): Promise<void>;
   /** Same as `startSession`, for a session that already exists. */
   reply(reply: Reply, prompt: string): Promise<void>;
   pullRequests(path: string): Promise<PullRequest[]>;
@@ -58,6 +67,7 @@ export interface Backend {
 }
 
 const DISMISSED_KEY = "dismissed-sessions";
+const CHOSEN_KEY = "new-session-choices";
 const NOTIFICATIONS_KEY = "notifications";
 
 async function liveSessions(): Promise<LiveSessions | null> {
@@ -86,11 +96,10 @@ const nativeBackend: Backend = {
     );
     return sessions.filter((session) => session !== null);
   },
-  async history(path, now) {
-    const [found, live] = await Promise.all([
-      invoke<{ sessions: RawSession[]; hasMore: boolean }>("read_history", { path }),
-      liveSessions(),
-    ]);
+  async history(path, now, live) {
+    const found = await invoke<{ sessions: RawSession[]; hasMore: boolean }>("read_history", {
+      path,
+    });
     const sessions: Session[] = [];
     // One at a time, because a large answer freezes the screen while it arrives.
     for (const raw of found.sessions) {
@@ -106,7 +115,11 @@ const nativeBackend: Backend = {
       invoke("read_page", { file, after, before }),
     ),
   newSessionProvider: "Claude Code",
-  startSession: (path, prompt) => invoke("start_claude_session", { path, prompt }),
+  newSessionChoices: START_CHOICES,
+  loadChosen: () => parseChosen(localStorage.getItem(CHOSEN_KEY)),
+  saveChosen: (chosen) => localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen)),
+  startSession: async (path, prompt, chosen) =>
+    invoke("start_claude_session", { path, prompt, ...checkChosen(chosen) }),
   reply: (reply, prompt) =>
     sendReply(reply, prompt, {
       live: liveSessions,

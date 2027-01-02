@@ -10,6 +10,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const DRAFT = '--version "quoted" $(whoami)\nsecond line';
 const REPLY = { id: "s1", cwd: "/game" };
+const RETRY_MS = 5_000;
 let root: Root;
 let session: Session;
 let messages: Message[];
@@ -20,6 +21,7 @@ const find = <T extends HTMLElement>(selector: string) => document.querySelector
 const button = (label: string) =>
   [...document.querySelectorAll("button")].find((one) => one.textContent === label)!;
 const click = (element: HTMLElement) => act(async () => element.click());
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const textarea = () => find<HTMLTextAreaElement>("dialog textarea");
 const sendButton = () => find<HTMLButtonElement>("dialog button[type=submit]");
 const shown = () => [...document.querySelectorAll(".said p, .did li")].map((one) => one.textContent);
@@ -79,6 +81,7 @@ afterEach(async () => {
   if (textarea()) await type("");
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -241,4 +244,72 @@ it("keeps what was read when reading again fails", async () => {
   await click(button("Refresh"));
   expect(shown()).toEqual(["message 3", "message 4"]);
   expect(find("dialog .error").textContent).toContain("Could not read");
+});
+
+it("recovers by itself from a failed first read, even if the session does not change", async () => {
+  conversation.mockRejectedValueOnce("busy").mockRejectedValueOnce("busy");
+  vi.useFakeTimers();
+  await click(button("Open"));
+  expect(find("dialog .error").textContent).toBe("Could not read this conversation.");
+  // More than one attempt can fail.
+  await pass(RETRY_MS);
+  expect(conversation).toHaveBeenCalledTimes(2);
+  expect(find("dialog .error")).not.toBeNull();
+  await pass(RETRY_MS);
+  expect(shown()).toEqual(["message 3", "message 4"]);
+  expect(find("dialog .error")).toBeNull();
+
+  // Once it was read, a session that does not change is not read again.
+  await pass(10 * RETRY_MS);
+  expect(conversation).toHaveBeenCalledTimes(3);
+});
+
+it("recovers by itself from a failed read of new messages, even if the session does not change", async () => {
+  await click(button("Open"));
+  add("agent", "message 5");
+  conversation.mockRejectedValueOnce("busy");
+  vi.useFakeTimers();
+  await click(button("Refresh"));
+  expect(shown()).toEqual(["message 3", "message 4"]);
+  expect(find("dialog .error").textContent).toBe("Could not read more of this conversation.");
+  await pass(RETRY_MS);
+  expect(shown()).toEqual(["message 3", "message 4", "message 5"]);
+  expect(find("dialog .error")).toBeNull();
+});
+
+it("still recovers the new messages when earlier ones are read in between", async () => {
+  await click(button("Open"));
+  add("agent", "message 5");
+  conversation.mockRejectedValueOnce("busy");
+  vi.useFakeTimers();
+  await click(button("Refresh"));
+  await click(button("Show earlier messages"));
+  expect(find("dialog .error")).not.toBeNull();
+  await pass(RETRY_MS);
+  expect(shown()).toEqual([1, 2, 3, 4, 5].map((n) => `message ${n}`));
+  expect(find("dialog .error")).toBeNull();
+});
+
+it("tries a failed read again one at a time, and only while it is open", async () => {
+  let fail = () => {};
+  const slow = () => new Promise<never>((_, reject) => (fail = () => reject("busy")));
+  conversation.mockRejectedValueOnce("busy").mockImplementation(slow);
+  vi.useFakeTimers();
+  await click(button("Open"));
+  await pass(10 * RETRY_MS);
+  expect(conversation).toHaveBeenCalledTimes(2);
+  await act(async () => fail());
+  await pass(RETRY_MS);
+  expect(conversation).toHaveBeenCalledTimes(3);
+
+  // Closed with a read on its way, and then with a retry waiting.
+  await click(button("Close"));
+  await act(async () => fail());
+  await pass(10 * RETRY_MS);
+  expect(conversation).toHaveBeenCalledTimes(3);
+  conversation.mockRejectedValue("busy");
+  await click(button("Open"));
+  await click(button("Close"));
+  await pass(10 * RETRY_MS);
+  expect(conversation).toHaveBeenCalledTimes(4);
 });

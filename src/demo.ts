@@ -1,5 +1,6 @@
 import type { Backend } from "./backend";
-import type { Message, Project, PullRequest, Session } from "./domain/types";
+import type { Chosen, Message, Project, PullRequest, Session } from "./domain/types";
+import { START_CHOICES } from "./providers";
 
 /** Made-up data, to see and test the screen without real projects. */
 
@@ -114,6 +115,7 @@ const DEMO: Record<string, DemoProject> = {
   "caption-generator": { notice: "No GitHub repository" },
 };
 
+let lastChosen: Chosen = {};
 let projects: Project[] = Object.keys(DEMO).map((name) => ({ name, path: `/example/${name}` }));
 
 const demoOf = (path: string): DemoProject => DEMO[path.split("/").at(-1) ?? ""] ?? {};
@@ -165,6 +167,9 @@ export const demoBackend: Backend = {
     return { messages, start, end };
   },
   newSessionProvider: "Claude Code",
+  newSessionChoices: START_CHOICES,
+  loadChosen: () => lastChosen,
+  saveChosen: (chosen) => void (lastChosen = chosen),
   async startSession(path, prompt) {
     const demo = demoOf(path);
     if (demo.notice) {

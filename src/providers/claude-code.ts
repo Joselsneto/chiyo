@@ -1,4 +1,4 @@
-import type { Reply, Session, SessionState } from "../domain/types";
+import type { Choice, Chosen, Reply, Session, SessionState } from "../domain/types";
 import {
   describeAction,
   isRecord,
@@ -258,6 +258,51 @@ function answers(result: unknown): Said[] {
   if (!isRecord(result) || !isRecord(result.answers)) return [];
   const text = Object.values(result.answers).join("\n");
   return text ? [{ from: "person", text }] : [];
+}
+
+/** What `claude --help` lists for `--model` and `--effort`. An alias is always the latest model. */
+export const START_CHOICES: Choice[] = [
+  {
+    id: "model",
+    label: "Model",
+    options: [
+      { value: "haiku", label: "Haiku" },
+      { value: "sonnet", label: "Sonnet" },
+      { value: "opus", label: "Opus" },
+      { value: "fable", label: "Fable" },
+    ],
+  },
+  {
+    id: "effort",
+    label: "Effort",
+    options: [
+      { value: "low", label: "Low" },
+      { value: "medium", label: "Medium" },
+      { value: "high", label: "High" },
+      { value: "xhigh", label: "Extra high" },
+      { value: "max", label: "Max" },
+    ],
+  },
+];
+
+/** Claude Code ignores an effort it does not know and starts anyway, so it is refused here. */
+export function checkChosen(chosen: Chosen): Chosen {
+  for (const [id, value] of Object.entries(chosen)) {
+    const choice = START_CHOICES.find((one) => one.id === id);
+    if (!choice?.options.some((option) => option.value === value)) {
+      throw `Claude Code has no ${id} called "${value}". Nothing was sent.`;
+    }
+  }
+  return chosen;
+}
+
+/** Losing the last choice only brings back the defaults, so a broken one counts as none. */
+export function parseChosen(text: string | null): Chosen {
+  try {
+    return checkChosen(JSON.parse(text ?? "{}") ?? {});
+  } catch {
+    return {};
+  }
 }
 
 /** The commands `sendReply` needs, which only the computer can run. */
