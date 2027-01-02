@@ -300,6 +300,16 @@ it("shows a new result to the person before it moves on", async () => {
   expect(start.mock.lastCall?.[1]).toContain("Better");
 });
 
+it("shows a new result to the person even if another Chiyo saw it first", async () => {
+  const better = session("s1", "finished", 0);
+  const { factory, pass } = await passing(better, { text: "Better" });
+  await (await open()).see(better);
+  expect(disk[PATH]!.runs[0]!.steps).toMatchObject([{ state: "approval", result: "Better" }]);
+  await expect(pass()).rejects.toContain("new result");
+  expect(statesIn(factory.control().record)).toEqual(["A approval"]);
+  expect(log.filter((entry) => entry.startsWith("start"))).toEqual([]);
+});
+
 it("does not pass on what it cannot check", async () => {
   const { factory, pass } = await passing(session("s1", "finished", 0));
   const live = vi.spyOn(backend, "liveSessions").mockResolvedValueOnce(null);
