@@ -1,4 +1,4 @@
-import type { Checks, PullRequest } from "./types";
+import type { Checks, PullRequest, Verification } from "./types";
 
 /** Fields requested from `gh pr list --json`. The list in Rust must match this one. */
 interface RawPullRequest {
@@ -8,6 +8,8 @@ interface RawPullRequest {
   isDraft: boolean;
   mergeable: string;
   updatedAt: string;
+  labels: { name: string }[];
+  /** Only has the checks of the PR's latest commit. */
   statusCheckRollup: RawCheck[] | null;
 }
 
@@ -16,7 +18,11 @@ interface RawCheck {
   status?: string;
   conclusion?: string;
   state?: string;
+  context?: string;
 }
+
+/** Name of both the label and the commit status that `scripts/verified.sh` adds. */
+const VERIFIED = "verified";
 
 const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 
@@ -29,11 +35,26 @@ export function parsePullRequests(json: string): PullRequest[] {
     isDraft: pr.isDraft,
     hasConflict: pr.mergeable === "CONFLICTING",
     checks: summarizeChecks(pr.statusCheckRollup ?? []),
+    verification: verificationOf(pr),
     updatedAt: Date.parse(pr.updatedAt),
   }));
 }
 
-export function summarizeChecks(checks: RawCheck[]): Checks {
+/**
+ * A label belongs to the PR and survives new commits. A commit status does not, so it is what
+ * tells whether the verification still holds.
+ */
+function verificationOf({ labels, statusCheckRollup }: RawPullRequest): Verification {
+  if (!labels.some((label) => label.name === VERIFIED)) return "none";
+  const holds = statusCheckRollup?.some(
+    (check) => check.context === VERIFIED && check.state === "SUCCESS",
+  );
+  return holds ? "verified" : "expired";
+}
+
+export function summarizeChecks(all: RawCheck[]): Checks {
+  // A verification is not CI: on its own it must not make the PR look green.
+  const checks = all.filter((check) => check.context !== VERIFIED);
   if (checks.length === 0) return "none";
   const results = checks.map(checkResult);
   if (results.includes("red")) return "red";

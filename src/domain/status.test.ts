@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, sortBoards } from "./status";
+import { buildBoard, sortBoards, waitingItems } from "./status";
 import type { PullRequest, Session } from "./types";
 
 const NOW = Date.parse("2027-01-02T12:00:00Z");
@@ -13,6 +13,7 @@ const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   isDraft: false,
   hasConflict: false,
   checks: "green",
+  verification: "none",
   updatedAt: NOW - MINUTE,
   ...over,
 });
@@ -98,6 +99,41 @@ describe("project status", () => {
     const board = buildBoard(project, [session({ state: "permission" })], [], null, NOW);
     expect(board.items).toMatchObject([
       { status: "waiting", reason: "Claude Code asks for permission" },
+    ]);
+  });
+
+  it.each([
+    ["verified", "Verified, CI green, needs your review"],
+    ["expired", "CI green, but its latest commit was not verified"],
+    ["none", "CI green, needs your review"],
+  ] as const)("says when a PR's verification is %s", (verification, reason) => {
+    const board = buildBoard(project, [], [pr({ verification })], null, NOW);
+    expect(board.items).toMatchObject([{ status: "waiting", reason }]);
+  });
+
+  it("a verified PR with red CI is still a problem", () => {
+    expect(status([], [pr({ verification: "verified", checks: "red" })])).toBe("problem");
+  });
+
+  it("lists verified PRs first, then what has waited the longest", () => {
+    const at = (number: number, minutes: number, over: Partial<PullRequest> = {}) =>
+      pr({ number, updatedAt: NOW - minutes * MINUTE, ...over });
+    const boards = [
+      buildBoard(project, [session()], [at(1, 9), at(2, 60, { verification: "expired" })], null, NOW),
+      buildBoard(
+        { name: "site", path: "/site" },
+        [session({ state: "question", lastActivity: NOW - 30 * MINUTE })],
+        [at(3, 1, { verification: "verified" }), at(4, 5, { verification: "verified" })],
+        null,
+        NOW,
+      ),
+    ];
+    expect(waitingItems(boards).map(({ item }) => item.id)).toEqual([
+      "pr-4",
+      "pr-3",
+      "pr-2",
+      "session-s1",
+      "pr-1",
     ]);
   });
 

@@ -3,7 +3,7 @@
 use crate::shell;
 
 /// Must match `RawPullRequest` in `src/domain/github.ts`.
-const FIELDS: &str = "number,title,url,isDraft,mergeable,updatedAt,statusCheckRollup";
+const FIELDS: &str = "number,title,url,isDraft,mergeable,updatedAt,labels,statusCheckRollup";
 
 pub fn read(path: &str) -> Result<String, String> {
     let output = shell::run(

@@ -31,7 +31,7 @@ const LAST_MESSAGE: Partial<Record<Session["state"], string>> = {
 
 const DEMO: Record<string, DemoProject> = {
   "plant-catalog": {
-    prs: [[42, "feat(search): filter by light and watering", 18]],
+    prs: [[42, "feat(search): filter by light and watering", 18, { verification: "verified" }]],
     sessions: [["working", "Fix photos that vanish when the screen rotates", 1]],
   },
   "lighthouse-puzzle": {
@@ -53,6 +53,9 @@ const DEMO: Record<string, DemoProject> = {
       ["finished", "Translate the opening hours", 3, { reply: "open-elsewhere" }],
       ["stalled", "Replace the contact form", 34],
     ],
+  },
+  "tide-clock": {
+    prs: [[23, "fix(tides): use the time zone of the beach", 26, { verification: "expired" }]],
   },
   "caption-generator": { notice: "No GitHub repository" },
 };
@@ -106,6 +109,7 @@ export const demoBackend: Backend = {
       isDraft: false,
       hasConflict: false,
       checks: "green",
+      verification: "none",
       updatedAt: Date.now() - minutesAgo * MINUTE,
       ...over,
     }));

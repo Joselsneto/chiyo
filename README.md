@@ -34,6 +34,10 @@ To install it as a regular app, run `pnpm build:app` and drag
 | Working | Agent active or CI running |
 | Idle | Nothing open, and no session in the last 24 hours |
 
+A PR that another agent has checked says **Verified** and comes first. Chiyo looks for two things on
+GitHub: the `verified` label on the PR, and a commit status also called `verified`, which a new commit
+leaves behind. `scripts/verified.sh <PR> <commit>` adds both, and works in any repository's folder.
+
 **Dismiss** takes a session you have already seen off the board until it has new activity.
 
 ## Starting and answering sessions

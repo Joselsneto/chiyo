@@ -45,6 +45,12 @@ export type Dismissed = Record<string, number>;
 
 export type Checks = "green" | "red" | "running" | "none";
 
+/**
+ * Whether another agent checked the PR, beyond its CI.
+ * - expired: it was checked, but not at the commit it has now
+ */
+export type Verification = "verified" | "expired" | "none";
+
 export interface PullRequest {
   number: number;
   title: string;
@@ -52,6 +58,7 @@ export interface PullRequest {
   isDraft: boolean;
   hasConflict: boolean;
   checks: Checks;
+  verification: Verification;
   updatedAt: number;
 }
 
@@ -64,6 +71,8 @@ export interface Item {
   title: string;
   reason: string;
   since: number;
+  /** Another agent already checked it, so it is the quickest for the person to finish. */
+  verified?: boolean;
   action: { kind: "open"; url: string } | { kind: "resume"; session: Session };
 }
 
