@@ -8,6 +8,7 @@ interface RawPullRequest {
   isDraft: boolean;
   mergeable: string;
   updatedAt: string;
+  headRefOid: string;
   labels: { name: string }[];
   /** Only has the checks of the PR's latest commit. */
   statusCheckRollup: RawCheck[] | null;
@@ -36,6 +37,7 @@ export function parsePullRequests(json: string): PullRequest[] {
     hasConflict: pr.mergeable === "CONFLICTING",
     checks: summarizeChecks(pr.statusCheckRollup ?? []),
     verification: verificationOf(pr),
+    commit: pr.headRefOid,
     updatedAt: Date.parse(pr.updatedAt),
   }));
 }

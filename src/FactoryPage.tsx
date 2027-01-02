@@ -277,7 +277,7 @@ function PullRequests({ items }: { items: Item[] }) {
                 type="button"
                 className="item-title link"
                 title="Open the PR in the browser"
-                onClick={() => void backend.openUrl(action.url)}
+                onClick={() => void backend.openUrl(action.pr.url)}
               >
                 {title}
               </button>

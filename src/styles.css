@@ -136,8 +136,14 @@ button.quiet:hover {
 .waiting li {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 20px;
   padding: 14px 16px;
+}
+
+.waiting .error {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .waiting li + li {
@@ -679,5 +685,10 @@ button:disabled {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
+  }
+
+  /* One below the other, "Cancel" still has to take the place of "Merge". */
+  .waiting .confirm {
+    order: 1;
   }
 }

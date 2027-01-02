@@ -2,10 +2,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { backend, isDemo } from "./backend";
 import { CopyCommand } from "./CopyCommand";
 import { dailyNews } from "./domain/daily";
-import type { Item, Project, ProjectBoard, Session, Status } from "./domain/types";
+import type { Item, Project, ProjectBoard, PullRequest, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
 import { FactoryPage } from "./FactoryPage";
+import { MergeButton } from "./MergeButton";
 import { PromptDialog, type Prompting } from "./PromptDialog";
 import type { LiveSessions } from "./providers";
 import { SessionDialog } from "./SessionDialog";
@@ -31,6 +32,7 @@ export function App() {
     addProject,
     removeProject,
     dismissSession,
+    mergePullRequest,
     factoryOf,
     notifies,
     toggleNotifications,
@@ -163,6 +165,7 @@ export function App() {
                     <ItemAction
                       item={item}
                       onDismiss={dismissSession}
+                      onMerge={(pr) => mergePullRequest(project.path, pr)}
                       onOpen={setOpened}
                       onOpenFactory={(stepId) => openFactory(project.path, stepId)}
                     />
@@ -330,7 +333,7 @@ function ItemTitle(props: {
   const { item, onOpen, onOpenFactory } = props;
   const { action, title } = item;
   const open = () => {
-    if (action.kind === "open") void backend.openUrl(action.url);
+    if (action.kind === "open") void backend.openUrl(action.pr.url);
     else if (action.kind === "resume") onOpen(action.session);
     else onOpenFactory(action.stepId);
   };
@@ -350,16 +353,20 @@ const TITLE_HINT: Record<Item["action"]["kind"], string> = {
 function ItemAction(props: {
   item: Item;
   onDismiss: (session: Session) => void;
+  onMerge: (pr: PullRequest) => Promise<void>;
   onOpen: (session: Session) => void;
   onOpenFactory: (stepId: string) => void;
 }) {
-  const { onDismiss, onOpen, onOpenFactory } = props;
+  const { onDismiss, onMerge, onOpen, onOpenFactory } = props;
   const { action, title } = props.item;
   if (action.kind === "open") {
     return (
-      <button type="button" onClick={() => void backend.openUrl(action.url)}>
-        Open PR
-      </button>
+      <>
+        <button type="button" onClick={() => void backend.openUrl(action.pr.url)}>
+          Open PR
+        </button>
+        <MergeButton pr={action.pr} onMerge={onMerge} />
+      </>
     );
   }
   if (action.kind === "factory") {

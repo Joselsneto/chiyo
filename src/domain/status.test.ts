@@ -17,6 +17,7 @@ const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   hasConflict: false,
   checks: "green",
   verification: "none",
+  commit: "0514bb7",
   updatedAt: NOW - MINUTE,
   ...over,
 });

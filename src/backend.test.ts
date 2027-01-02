@@ -61,3 +61,15 @@ it("refuses a stored factory it does not understand, instead of starting from an
     await expect(backend.loadFactory("/game")).rejects.toContain("does not understand");
   }
 });
+
+it("merges a PR only at the commit the person saw", async () => {
+  invoke.mockResolvedValueOnce(
+    JSON.stringify([{ number: 7, updatedAt: "2027-01-02T12:00:00Z", headRefOid: "0514bb7", labels: [] }]),
+  );
+  const [pr] = await backend.pullRequests("/game");
+  await backend.mergePullRequest("/game", pr!);
+  expect(invoke.mock.lastCall).toEqual([
+    "merge_pull_request",
+    { path: "/game", number: 7, commit: "0514bb7" },
+  ]);
+});

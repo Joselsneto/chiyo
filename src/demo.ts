@@ -75,6 +75,7 @@ const conversations = new Map<string, Said[]>();
 /** So that there is something earlier to ask for. */
 const DEMO_PAGE = 10;
 const DEMO_ANSWER_MS = 8_000;
+const DEMO_MERGE_MS = 1_000;
 
 const DEMO: Record<string, DemoProject> = {
   "plant-catalog": {
@@ -233,9 +234,15 @@ export const demoBackend: Backend = {
       hasConflict: false,
       checks: "green",
       verification: "none",
+      commit: `${number}`,
       updatedAt: Date.now() - minutesAgo * MINUTE,
       ...over,
     }));
+  },
+  async mergePullRequest(path, { number }) {
+    await new Promise((done) => setTimeout(done, DEMO_MERGE_MS));
+    const demo = demoOf(path);
+    demo.prs = demo.prs?.filter(([one]) => one !== number);
   },
   openUrl: async (url) => void window.open(url, "_blank", "noopener"),
   showWaitingCount: async () => {},
