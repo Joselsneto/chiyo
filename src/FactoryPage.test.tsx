@@ -186,10 +186,12 @@ it("connects with the keyboard, for one outcome or out of the factory", async ()
   await open(withLine());
   await click(machine("Builder"));
   await click(button("Add a delivery"));
+  // Not to the Planner, which would close a loop by itself.
+  expect(saved().belts.at(-1)).toEqual({ from: "Builder", to: null, when: null });
+  expect(document.activeElement).toBe(field("Who"));
+  await fill(field("Who"), "Planner");
   await fill(field("Only if it says"), "stuck");
   expect(saved().belts.at(-1)).toEqual({ from: "Builder", to: "Planner", when: "stuck" });
-  await fill(field("Who"), "");
-  expect(saved().belts.at(-1)).toEqual({ from: "Builder", to: null, when: "stuck" });
   await click(document.querySelector<HTMLElement>("[aria-label='Remove delivery 2']")!);
   expect(saved().belts).toEqual(drawn(LINE).belts);
 });
@@ -296,7 +298,7 @@ it("approves a result only once, and says where it goes", async () => {
 it("chooses an outcome when the agent did not say one", async () => {
   await open(running({ agentId: "Reviewer", state: "choice", result: "Hard to say" }));
   await click(machine("Reviewer"));
-  await click(button("approved: out of the factory"));
+  await click(button("approved: finish the run"));
   await click(button("changes: to Builder"));
   await click(button("Try again"));
   expect(decide.mock.calls.map(([, decision]) => decision)).toEqual([
@@ -331,6 +333,9 @@ it("only changes the next run while one goes on, and asks before stopping it", a
 
   await click(button("Stop"));
   expect(stop).not.toHaveBeenCalled();
+  await click(button("Keep going"));
+  expect(document.activeElement).toBe(button("Stop"));
+  await click(button("Stop"));
   await click(button("Stop it"));
   expect(stop).toHaveBeenCalledOnce();
 });
@@ -343,6 +348,32 @@ it("does not say that a skipped or stopped agent is done", async () => {
     update({ ...record, runs: [{ ...last!, endedAt: Date.now(), stopped: true }] }),
   );
   expect(machine("Builder").getAttribute("aria-label")).toBe("Builder: Stopped");
+});
+
+it("says where the work is when it is not in the project's own folder", async () => {
+  const shipped = { state: "done", result: "Done" } as const;
+  const inFolder = running({ agentId: "Planner", ...shipped, cwd: path, branch: "main" });
+  const ended = (start: FactoryRecord): FactoryRecord => ({
+    ...start,
+    runs: start.runs.map((one) => ({ ...one, endedAt: Date.now() })),
+  });
+  await open(ended(inFolder));
+  expect(button("See the result")).toBeDefined();
+  expect(document.querySelector(".last")!.textContent).not.toContain("branch");
+
+  await act(async () =>
+    update(
+      ended(
+        running(
+          { agentId: "Builder", ...shipped, cwd: `${path}/a`, branch: "levels" },
+          { agentId: "Reviewer", ...shipped, cwd: `${path}/b`, branch: "sounds" },
+        ),
+      ),
+    ),
+  );
+  expect(document.querySelector(".last")!.textContent).toContain(
+    "The work is on the branches levels and sounds",
+  );
 });
 
 it("talks to one agent alone", async () => {

@@ -125,8 +125,12 @@ export function FactoryPage(props: {
           onRun={async (task, startAt) => {
             await editor.save();
             await control.run(task, startAt);
+            focus(".run button");
           }}
-          onStop={control.stop}
+          onStop={async () => {
+            await control.stop();
+            focus(".run textarea");
+          }}
           onSelect={(id) => {
             setSelected(id);
             focus(".panel");
@@ -190,7 +194,10 @@ export function FactoryPage(props: {
               sessions,
               sessionOf({ sessionId: chats[agent.id] ?? null }, sessions),
             )}
-            onDecide={control.decide}
+            onDecide={async (stepId, decision) => {
+              await control.decide(stepId, decision);
+              focus(".panel");
+            }}
             onTalk={async (prompt) => {
               await editor.save();
               await control.talk(agent.id, prompt);

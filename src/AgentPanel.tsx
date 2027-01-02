@@ -3,6 +3,7 @@ import { ChoiceFields } from "./ChoiceFields";
 import {
   isSameOutcome,
   outcomesOf,
+  reaches,
   sessionOf,
   type Agent,
   type Belt,
@@ -102,16 +103,12 @@ export function AgentPanel(props: {
         <h3>Talk to it alone</h3>
         {chat && (
           <button type="button" onClick={() => onOpen(chat)}>
-            Open your conversation
+            Continue your talk with it
           </button>
         )}
         <PromptForm
           prompt={talk}
-          hint={
-            chat
-              ? "Or start another one. It is not part of any run."
-              : "It follows its instructions, outside any run."
-          }
+          hint="This starts a new conversation, which knows nothing about the run."
           rows={2}
         />
       </section>
@@ -145,12 +142,15 @@ function StepNow(props: {
       {label}
     </button>
   );
-  const passOn =
-    outcomes.length > 0
-      ? outcomes.map((one) =>
-          decide(`${one}: ${whereTo(factory, agentId, one)}`, { kind: "pass", outcome: one }),
-        )
-      : decide(`Pass it on ${whereTo(factory, agentId, null)}`, { kind: "pass", outcome: null });
+  const passTo = (one: string | null) => {
+    const names = receiversOf(factory, agentId, one);
+    if (names) return `${one ? `${one}:` : "Pass it on"} to ${names}`;
+    const ending = isAlone ? "finish the run" : "finish this part";
+    return one ? `${one}: ${ending}` : `Approve and ${ending}`;
+  };
+  const passOn = (outcomes.length > 0 ? outcomes : [null]).map((one) =>
+    decide(passTo(one), { kind: "pass", outcome: one }),
+  );
   const decisions: Partial<Record<Step["state"], ReactNode>> = {
     approval: passOn,
     choice: passOn,
@@ -182,7 +182,7 @@ function StepNow(props: {
         {canDecide && decide("Try again", { kind: "retry" })}
         {session && (
           <button type="button" onClick={() => onOpen(session)}>
-            Open its conversation
+            {canDecide && state !== "failed" ? "Ask for a change" : "Open its conversation"}
           </button>
         )}
       </div>
@@ -195,12 +195,13 @@ function StepNow(props: {
   );
 }
 
-function whereTo({ agents, belts }: Factory, from: string, outcome: string | null): string {
+/** Empty when the result leaves the factory. */
+function receiversOf({ agents, belts }: Factory, from: string, outcome: string | null): string {
   const names = belts
     .filter((belt) => belt.from === from)
     .filter(({ when }) => when === null || (outcome !== null && isSameOutcome(when, outcome)))
     .flatMap(({ to }) => agents.find(({ id }) => id === to)?.name ?? []);
-  return names.length > 0 ? `to ${new Intl.ListFormat("en").format(names)}` : "out of the factory";
+  return new Intl.ListFormat("en").format(names);
 }
 
 const PLACES = [
@@ -281,16 +282,21 @@ function Deliveries(props: {
   const endsHere = outcomesOf(factory, agent.id).some(
     (outcome) => !own.some(({ when }) => when === null || isSameOutcome(when, outcome)),
   );
+  const list = useRef<HTMLUListElement>(null);
   const add = () => {
-    const next = others.find(({ id }) => !own.some(({ to }) => to === id));
+    // Nobody who already comes before it, or the line would become a loop without being asked to.
+    const next = others.find(
+      ({ id }) => !own.some(({ to }) => to === id) && !reaches(factory.belts, id, agent.id),
+    );
     onEdit(addBelt(factory, { from: agent.id, to: next?.id ?? null, when: null }));
+    setTimeout(() => list.current?.querySelector<HTMLElement>("li:last-child select")?.focus());
   };
   const update = (belt: Belt, change: Partial<Belt>) => onEdit(changeBelt(factory, belt, change));
   return (
     <>
       <h3>Delivers to</h3>
       {own.length === 0 && <p className="muted">Nobody yet. Its result leaves the factory.</p>}
-      <ul className="deliveries">
+      <ul className="deliveries" ref={list}>
         {own.map((belt, index) => (
           <li key={index}>
             <label>

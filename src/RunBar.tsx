@@ -10,7 +10,7 @@ import {
 import type { FactoryControl } from "./domain/factory-control";
 import { timeAgo } from "./domain/time";
 import type { Session } from "./domain/types";
-import { lastStepOf, machineState, shippedBy } from "./machineState";
+import { branchesOf, lastStepOf, machineState, shippedBy } from "./machineState";
 import { PromptForm, usePrompt } from "./PromptForm";
 import { useAction } from "./useAction";
 
@@ -83,6 +83,7 @@ function NewRun(props: {
   const result = shippedBy(last ?? null).findLast((step) =>
     agents.some(({ id }) => id === step.agentId),
   );
+  const branches = last ? branchesOf(last) : [];
   return (
     <div className="run">
       {last?.endedAt && (
@@ -95,6 +96,12 @@ function NewRun(props: {
             <button type="button" onClick={() => onSelect(result.agentId)}>
               See the result
             </button>
+          )}
+          {branches.length > 0 && (
+            <p>
+              The work is on the {branches.length > 1 ? "branches" : "branch"}{" "}
+              <strong>{new Intl.ListFormat("en").format(branches)}</strong>
+            </p>
           )}
         </div>
       )}
@@ -127,11 +134,11 @@ function NewRun(props: {
 
 /** It ends the work of whoever is in the middle of it, so it asks first. */
 function Stop({ onStop }: { onStop: () => Promise<void> }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<boolean | null>(null);
   const { busy, error, act } = useAction();
   if (!asking) {
     return (
-      <button type="button" onClick={() => setAsking(true)}>
+      <button type="button" autoFocus={asking === false} onClick={() => setAsking(true)}>
         Stop
       </button>
     );

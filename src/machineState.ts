@@ -19,15 +19,16 @@ export const lastStepOf = (run: Run | null, agentId: string): Step | null =>
 /** `chat` is the agent's session outside a run. It only shows while the run does not need it. */
 export function machineState(
   agentId: string,
-  { belts }: Factory,
+  { agents, belts }: Factory,
   run: Run | null,
   sessions: Session[],
   chat: Session | null,
 ): MachineState {
   const step = lastStepOf(run, agentId);
   const isLoose = belts.length > 0 && !belts.some(({ from, to }) => from === agentId || to === agentId);
-  const idle = isLoose ? { ...IDLE, label: "Not connected" } : IDLE;
-  const inRun = run && step ? stepState(step, run, sessions) : idle;
+  const isBlank = !agents.find(({ id }) => id === agentId)?.instructions.trim();
+  const label = isLoose ? "Not connected" : isBlank ? "No instructions yet" : IDLE.label;
+  const inRun = run && step ? stepState(step, run, sessions) : { ...IDLE, label };
   if (inRun.status !== "idle" || !chat || chat.state === "finished") return inRun;
   return working(chat, null);
 }
@@ -85,6 +86,12 @@ export function shippedBy(run: Run | null): Step[] {
   const isOut = ({ id, state, result }: Step) =>
     state === "done" && result !== null && !passedOn.has(id);
   return run?.steps.filter(isOut) ?? [];
+}
+
+/** Where the work that left the factory is, when it is not in the project's own folder. */
+export function branchesOf(run: Run): string[] {
+  const apart = shippedBy(run).filter(({ cwd }) => cwd !== run.path);
+  return [...new Set(apart.flatMap(({ branch }) => branch ?? []))];
 }
 
 /** Everything that went over a belt in a run, in order. */
