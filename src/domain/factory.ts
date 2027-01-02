@@ -1,4 +1,4 @@
-import type { Chosen } from "./types";
+import type { Chosen, Session } from "./types";
 
 /** An agent of one project, and where its machine stands. */
 export interface Agent {
@@ -17,7 +17,8 @@ export interface Agent {
 /** Takes the result of one agent to another. */
 export interface Belt {
   from: string;
-  to: string;
+  /** Null is the shipping dock, where a result leaves the factory. */
+  to: string | null;
   /** The only outcome it carries, such as "approved". Null carries any. */
   when: string | null;
 }
@@ -52,7 +53,7 @@ export interface Step {
   state: StepState;
   /** The steps whose results it got. Empty when it starts the run. */
   from: string[];
-  /** As in `Session`. Null until it starts. */
+  /** As in `Session`, or only its beginning until the session is found. Null until it starts. */
   sessionId: string | null;
   /** Where it worked. */
   cwd: string | null;
@@ -67,6 +68,8 @@ export interface Step {
 /** One task going through the factory. */
 export interface Run {
   id: string;
+  /** The project's folder. */
+  path: string;
   task: string;
   /** As it was at the start, so that editing does not disturb the run. */
   factory: Factory;
@@ -86,7 +89,125 @@ export interface FactoryRecord {
   chats: Record<string, string>;
 }
 
-/** What the person can do about a step that is waiting for them. */
+/**
+ * What the person can do about a step that is waiting for them.
+ * - pass: its result moves on. If it has none, the run goes on without it
+ * - retry: it works again, in a new session
+ */
 export type Decision =
   | { kind: "pass"; outcome: string | null }
   | { kind: "retry" };
+
+export const EMPTY_RECORD: FactoryRecord = {
+  factory: { agents: [], belts: [] },
+  runs: [],
+  chats: {},
+};
+
+/** Why it cannot run yet, in plain language. Null if it can. */
+export function problemIn({ agents, belts }: Factory): string | null {
+  if (agents.length === 0) return "Add an agent first.";
+  if (agents.some(({ name }) => !name.trim())) return "Every agent needs a name.";
+  const ids = new Set(agents.map(({ id }) => id));
+  if (ids.size < agents.length) return "Two agents have the same id.";
+  const seen = new Set<string>();
+  for (const { from, to, when } of belts) {
+    if (!ids.has(from) || (to !== null && !ids.has(to))) {
+      return "A belt leads to an agent that no longer exists.";
+    }
+    if (from === to) return "A belt cannot bring a result back to the agent it came from.";
+    if (when !== null && !normalize(when)) return "A belt for one outcome needs to say which.";
+    const belt = JSON.stringify([from, to, when && normalize(when)]);
+    if (seen.has(belt)) return "Two belts are the same.";
+    seen.add(belt);
+  }
+  return null;
+}
+
+/**
+ * Who gets the task. None if all of them are in a loop, and then the person picks one.
+ * An agent without any belt stays out when others have them: it was not connected yet, and would
+ * do the whole task alone.
+ */
+export function startingAgents({ agents, belts }: Factory): Agent[] {
+  return agents.filter(
+    ({ id }) =>
+      belts.every(({ to }) => to !== id) &&
+      (belts.length === 0 || belts.some(({ from }) => from === id)),
+  );
+}
+
+/** For when the only conditional belt is not the one to use. */
+const NO_OTHER_BELT = ["done", "none"];
+
+/** What an agent can answer about its own work. Empty if all of its belts always carry. */
+export function outcomesOf({ belts }: Factory, agentId: string): string[] {
+  const outcomes = new Map<string, string>();
+  for (const { from, when } of belts) {
+    if (from === agentId && when !== null && !outcomes.has(normalize(when))) {
+      outcomes.set(normalize(when), when.trim());
+    }
+  }
+  if (outcomes.size !== 1) return [...outcomes.values()];
+  // With a single one there would be no way to say that it does not apply.
+  return [...outcomes.values(), ...NO_OTHER_BELT.filter((word) => !outcomes.has(word)).slice(0, 1)];
+}
+
+export const isSameOutcome = (a: string, b: string) => normalize(a) === normalize(b);
+
+/** The outcome in the last line that says one. Null if there is none, or it is not in `outcomes`. */
+export function readOutcome(text: string, outcomes: string[]): string | null {
+  const said = text
+    .split("\n")
+    .map((line) => /^[^\p{L}\p{N}]*outcome[^\p{L}\p{N}]*:(.*)$/iu.exec(line)?.[1])
+    .findLast((line) => line !== undefined);
+  return outcomes.find((outcome) => said !== undefined && isSameOutcome(outcome, said)) ?? null;
+}
+
+/** Agents decorate what they write, as in "**Approved.**". */
+function normalize(outcome: string): string {
+  return outcome.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
+/** How many belts away from `starts` each agent is. The ones that cannot be reached are not in it. */
+function distances(belts: Belt[], starts: string[]): Map<string, number> {
+  const found = new Map(starts.map((id) => [id, 0]));
+  // Goes through what is added along the way too.
+  for (const [id, distance] of found) {
+    for (const { from, to } of belts) {
+      if (from === id && to !== null && !found.has(to)) found.set(to, distance + 1);
+    }
+  }
+  return found;
+}
+
+/** Whether something in `from` can still arrive at `to`. An agent always reaches itself. */
+export function reaches(belts: Belt[], from: string, to: string): boolean {
+  return distances(belts, [from]).has(to);
+}
+
+/**
+ * The belts that take the work forward, without the ones that close a loop. Only these make an
+ * agent wait for another: if loops counted, everybody in one would wait for each other.
+ * What closes a loop is the last belt found in it, and a belt that always carries is never it when
+ * there is a conditional one, such as "changes".
+ */
+export function forwardBelts({ belts }: Factory, starts: string[]): Belt[] {
+  const far = distances(belts, starts);
+  const order = ({ from, when }: Belt) =>
+    (when === null ? 0 : belts.length + 1) + (far.get(from) ?? belts.length);
+  const forward: Belt[] = [];
+  for (const belt of [...belts].sort((a, b) => order(a) - order(b))) {
+    if (belt.to !== null && !reaches(forward, belt.to, belt.from)) forward.push(belt);
+  }
+  return forward;
+}
+
+export function sessionOf({ sessionId }: Step, sessions: Session[]): Session | null {
+  return (sessionId && sessions.find(({ id }) => id.startsWith(sessionId))) || null;
+}
+
+/** The run that is going on, if any. */
+export function activeRun({ runs }: FactoryRecord): Run | null {
+  return runs[0]?.endedAt === null ? runs[0] : null;
+}

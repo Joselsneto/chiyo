@@ -1,0 +1,242 @@
+import {
+  forwardBelts,
+  isSameOutcome,
+  outcomesOf,
+  problemIn,
+  reaches,
+  readOutcome,
+  startingAgents,
+  type Agent,
+  type Decision,
+  type Factory,
+  type Run,
+  type Step,
+} from "./factory";
+import type { Message, Session } from "./types";
+
+/**
+ * How a run moves. Each function takes the run as it is and returns it as it should be. The ones
+ * that can free an agent mark it as "starting", and whoever called saves that before starting it.
+ */
+
+/** More than this by itself, and the run asks the person. Otherwise a loop could go on all night. */
+export const MAX_TIMES = 3;
+/** A session's file takes a moment to appear. */
+const MISSING_MS = 60_000;
+/** The last words of a session take a moment to reach its file. */
+const QUIET_MS = 30_000;
+
+export function newRun(
+  { id, path }: Pick<Run, "id" | "path">,
+  task: string,
+  factory: Factory,
+  startAt: string | undefined,
+  now: number,
+): Run {
+  const problem = problemIn(factory);
+  if (problem) throw problem;
+  const starting = startingAgents(factory);
+  const starts =
+    starting.length > 0 ? starting : factory.agents.filter((agent) => agent.id === startAt);
+  if (starts.length === 0) throw "Every agent is in a loop. Choose where it starts.";
+  const run: Run = {
+    id,
+    path,
+    task,
+    factory,
+    steps: [],
+    startedAt: now,
+    endedAt: null,
+    stopped: false,
+  };
+  return startReady(
+    starts.reduce((next, { id: agentId }) => add(next, newStep(next, agentId, [])), run),
+    now,
+  );
+}
+
+/** What was seen of a step's session. */
+export interface Seen {
+  stepId: string;
+  /** Null if it was not found. */
+  session: Session | null;
+  /** The last thing in its conversation. */
+  last: Message | null;
+}
+
+/** Moves the run on, by what its sessions did since the last time. */
+export function advance(run: Run, seen: Seen[], now: number): Run {
+  return startReady(
+    seen.reduce((next, one) => observe(next, one, now), run),
+    now,
+  );
+}
+
+export function decide(run: Run, stepId: string, decision: Decision, now: number): Run {
+  const step = run.steps.find(({ id }) => id === stepId);
+  if (run.endedAt !== null || !step || !isWaitingForPerson(step)) {
+    throw "This agent is no longer waiting for you.";
+  }
+  if (decision.kind === "retry") {
+    return startReady(put(run, { ...newStep(run, step.agentId, step.from), id: step.id }), now);
+  }
+  if (step.state === "failed") return startReady(put(run, { ...step, state: "done" }), now);
+
+  const outcomes = outcomesOf(run.factory, step.agentId);
+  const outcome = outcomes.find((one) => isSameOutcome(one, decision.outcome ?? "")) ?? null;
+  if (outcomes.length > 0 && outcome === null) throw "Choose where its result goes.";
+  return startReady(deliver(run, { ...step, outcome }, now), now);
+}
+
+export const stopped = (run: Run, now: number): Run => ({ ...run, endedAt: now, stopped: true });
+
+export const started = (run: Run, step: Step, sessionId: string): Run =>
+  put(run, { ...step, state: "working", sessionId });
+
+export const notStarted = (run: Run, step: Step, error: string): Run =>
+  put(run, { ...step, state: "failed", error });
+
+/** After Chiyo closed. What was starting may be running, so it is not started again. */
+export function reopened(run: Run): Run {
+  return run.steps
+    .filter(({ state }) => state === "starting")
+    .reduce(
+      (next, step) =>
+        notStarted(
+          next,
+          step,
+          "Chiyo closed while starting it, so it may be running. Look for it on the board before trying again.",
+        ),
+      run,
+    );
+}
+
+export const isWaitingForPerson = ({ state }: Step) =>
+  state === "approval" || state === "choice" || state === "failed";
+
+/** Takes note of what a step's session did. The person may also have answered it there. */
+function observe(run: Run, { stepId, session, last }: Seen, now: number): Run {
+  const step = run.steps.find(({ id }) => id === stepId);
+  const isOver = !step || (step.state !== "working" && !isWaitingForPerson(step));
+  // It may have moved on, or started again in another session, since it was seen.
+  if (isOver || !step.sessionId || (session && !session.id.startsWith(step.sessionId))) return run;
+  if (!session) {
+    return step.state === "working" && now - (step.startedAt ?? 0) > MISSING_MS
+      ? put(run, { ...step, state: "failed", error: "Its session was not found." })
+      : run;
+  }
+
+  const { id: sessionId, cwd, branch, lastActivity: endedAt } = session;
+  const found: Step = { ...step, sessionId, cwd, branch };
+  if (session.state === "stalled") {
+    return put(run, { ...found, state: "failed", error: "It went quiet before finishing.", endedAt });
+  }
+  if (session.state !== "finished") {
+    return put(run, { ...found, state: "working", error: null, endedAt: null });
+  }
+  if (endedAt <= (step.endedAt ?? 0)) return run;
+  if (!last?.endsTurn) {
+    if (now - endedAt < QUIET_MS) return put(run, found);
+    const error = last?.from === "agent" ? last.text : "It ended without an answer.";
+    return put(run, { ...found, state: "failed", error, endedAt });
+  }
+
+  const outcomes = outcomesOf(run.factory, step.agentId);
+  const outcome = readOutcome(last.text, outcomes);
+  const ended: Step = { ...found, result: last.text, outcome, error: null, endedAt };
+  if (agentOf(run, step).needsApproval) return put(run, { ...ended, state: "approval" });
+  if (outcomes.length > 0 && outcome === null) return put(run, { ...ended, state: "choice" });
+  return deliver(run, ended, now);
+}
+
+/** Takes the step's result to where its belts lead. */
+function deliver(run: Run, step: Step, now: number): Run {
+  const { outcome } = step;
+  const targets = new Set(
+    run.factory.belts
+      .filter(({ from }) => from === step.agentId)
+      .filter(({ when }) => when === null || (outcome !== null && isSameOutcome(when, outcome)))
+      .flatMap(({ to }) => to ?? []),
+  );
+  let next = put(run, { ...step, state: "done" });
+  for (const agentId of targets) {
+    const waiting = next.steps.find(
+      (one) => one.agentId === agentId && one.startedAt === null && one.state !== "done",
+    );
+    if (waiting) {
+      next = put(next, { ...waiting, from: [...waiting.from, step.id] });
+      continue;
+    }
+    const added = newStep(next, agentId, [step.id]);
+    const times = next.steps.filter((one) => one.agentId === agentId && one.startedAt !== null);
+    const error = `It already worked ${MAX_TIMES} times in this run.`;
+    next = add(
+      next,
+      times.length < MAX_TIMES ? added : { ...added, state: "failed", error, endedAt: now },
+    );
+  }
+  return next;
+}
+
+/** Starts every agent that nothing else can still deliver to. Ends the run if nothing is left. */
+function startReady(run: Run, now: number): Run {
+  const open = run.steps.filter(({ state }) => state !== "done");
+  if (open.length === 0) return { ...run, endedAt: now };
+  const starts = run.steps.filter(({ from }) => from.length === 0);
+  const forward = forwardBelts(
+    run.factory,
+    starts.map(({ agentId }) => agentId),
+  );
+  const isHeld = (step: Step) =>
+    open.some((other) => other !== step && reaches(forward, other.agentId, step.agentId));
+  return {
+    ...run,
+    steps: run.steps.map((step) =>
+      step.state === "ready" && !isHeld(step)
+        ? { ...step, state: "starting", cwd: inheritedFolder(run, step), startedAt: now }
+        : step,
+    ),
+  };
+}
+
+/**
+ * The folder where the work so far is, to go on in it. Null, for the project's own folder, if the
+ * work came from several agents or went to several: two of them must never edit the same folder.
+ */
+function inheritedFolder(run: Run, { from }: Step): string | null {
+  const [sender, ...others] = from;
+  if (!sender || others.length > 0) return null;
+  const isShared = run.steps.filter((step) => step.from.includes(sender)).length > 1;
+  const cwd = run.steps.find(({ id }) => id === sender)?.cwd ?? null;
+  return isShared || cwd === run.path ? null : cwd;
+}
+
+export function agentOf({ factory }: Run, { agentId }: Step): Agent {
+  const agent = factory.agents.find(({ id }) => id === agentId);
+  if (!agent) throw `The run has no agent ${agentId}.`;
+  return agent;
+}
+
+function newStep(run: Run, agentId: string, from: string[]): Step {
+  return {
+    id: `${run.id}-${run.steps.length + 1}`,
+    agentId,
+    state: "ready",
+    from,
+    sessionId: null,
+    cwd: null,
+    branch: null,
+    result: null,
+    outcome: null,
+    error: null,
+    startedAt: null,
+    endedAt: null,
+  };
+}
+
+const add = (run: Run, step: Step): Run => ({ ...run, steps: [...run.steps, step] });
+
+const put = (run: Run, step: Step): Run => ({
+  ...run,
+  steps: run.steps.map((one) => (one.id === step.id ? step : one)),
+});

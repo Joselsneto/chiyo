@@ -11,6 +11,7 @@ const session = (id: string, state: SessionState, hoursAgo: number): Session => 
   state,
   title: id,
   branch: null,
+  cwd: "/projects/game",
   lastActivity: NOW - hoursAgo * HOUR,
   resumeCommand: `claude --resume ${id}`,
   reply: "unknown",

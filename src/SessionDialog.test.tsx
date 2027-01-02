@@ -57,6 +57,7 @@ beforeEach(async () => {
     state: "finished",
     title: "Create level",
     branch: null,
+    cwd: "/projects/game",
     lastActivity: Date.now(),
     resumeCommand: "claude --resume s1",
     reply: REPLY,

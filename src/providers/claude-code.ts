@@ -217,13 +217,20 @@ export function parseMessages(line: string): Said[] {
   }
   return toEntry(data).flatMap(({ type, blocks }) =>
     type === "assistant"
-      ? blocks.flatMap(fromAgent)
+      ? blocks.flatMap((block) => fromAgent(block, endsTurn(data.message)))
       : [...fromPerson(blocks, data.origin), ...answers(data.toolUseResult)],
   );
 }
 
-function fromAgent({ type, text, name = "Tool", input }: Block): Said[] {
-  if (type === "text" && text?.trim()) return [{ from: "agent", text: text.trim() }];
+/** An error, such as a usage limit, is written as if the agent had said it, by a made-up model. */
+function endsTurn(message: unknown): boolean {
+  return isRecord(message) && message.stop_reason === "end_turn" && message.model !== "<synthetic>";
+}
+
+function fromAgent({ type, text, name = "Tool", input }: Block, isLast: boolean): Said[] {
+  if (type === "text" && text?.trim()) {
+    return [{ from: "agent", text: text.trim(), ...(isLast && { endsTurn: true }) }];
+  }
   if (type !== "tool_use") return [];
   const plan = isRecord(input) && typeof input.plan === "string" ? input.plan : null;
   const asked = QUESTION_TOOLS.has(name) ? (questionsIn(input) ?? plan) : null;
@@ -305,6 +312,11 @@ export function parseChosen(text: string | null): Chosen {
   }
 }
 
+/** The first 8 digits of the id of the session that got the prompt, from what `--bg` printed. */
+export function startedSession(output: string): string | null {
+  return /^backgrounded\W+([0-9a-f]{8})/m.exec(output)?.[1] ?? null;
+}
+
 /** The commands `sendReply` needs, which only the computer can run. */
 export interface ClaudeCli {
   live(): Promise<LiveSessions | null>;
@@ -338,8 +350,7 @@ export async function sendReply(
     await cli.stop(id);
     await new Promise((resolve) => setTimeout(resolve, exitMs));
   }
-  const output = await cli.resume(reply, prompt);
-  const started = /^backgrounded\W+([0-9a-f]{8})/m.exec(output)?.[1];
+  const started = startedSession(await cli.resume(reply, prompt));
   if (started && !id.startsWith(started)) {
     throw "This session was opened elsewhere at the same moment, so the answer went to a copy of it. Look for the copy on the board before sending again.";
   }

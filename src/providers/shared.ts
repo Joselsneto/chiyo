@@ -16,7 +16,7 @@ export interface RawSession {
 }
 
 /** What a file alone can tell. The rest depends on what is running now. */
-export type ParsedSession = Omit<Session, "reply" | "transcript">;
+export type ParsedSession = Omit<Session, "cwd" | "reply" | "transcript">;
 
 /** A message before it has a place in the conversation. */
 export type Said = Omit<Message, "id">;
