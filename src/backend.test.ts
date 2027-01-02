@@ -52,9 +52,9 @@ it("stops a session, and accepts that it already ended, but not that it is unkno
 });
 
 it("refuses a stored factory it does not understand, instead of starting from an empty one", async () => {
-  const stored = { factory: { agents: [], belts: [] }, runs: [], chats: {} };
+  const stored = { version: 1, factory: { agents: [], belts: [] }, runs: [], chats: {} };
   invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(stored);
-  expect(await backend.loadFactory("/game")).toEqual(stored);
+  expect(await backend.loadFactory("/game")).toEqual({ ...stored, version: 0 });
   expect(await backend.loadFactory("/game")).toEqual(stored);
   for (const broken of [{}, [], { ...stored, runs: [{}] }, { ...stored, factory: { agents: [] } }]) {
     invoke.mockResolvedValueOnce(broken);

@@ -1,0 +1,287 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { backend } from "./backend";
+import { activeRun, EMPTY_RECORD, type Agent, type FactoryRecord } from "./domain/factory";
+import { drawn } from "./domain/factory-drawing";
+import { keepFactories } from "./factories";
+import type { Session, SessionState } from "./domain/types";
+
+const PATH = "/projects/game";
+const start = vi.spyOn(backend, "startSession");
+const stop = vi.spyOn(backend, "stopSession");
+const save = vi.spyOn(backend, "saveFactory");
+const load = vi.spyOn(backend, "loadFactory");
+const conversation = vi.spyOn(backend, "conversation");
+
+/** What is on the disk, by project. */
+let disk: Record<string, FactoryRecord>;
+/** What happened, in order. */
+let log: string[];
+
+const flush = () => new Promise((resolve) => setTimeout(resolve));
+const withFactory = (drawing: string, over?: Record<string, Partial<Agent>>): FactoryRecord => ({
+  ...EMPTY_RECORD,
+  factory: drawn(drawing, over),
+});
+const statesIn = (record: FactoryRecord) =>
+  record.runs[0]?.steps.map(({ agentId, state }) => `${agentId} ${state}`);
+
+const session = (id: string, state: SessionState = "finished", ago = 60_000): Session => ({
+  id: `${id}-whole`,
+  provider: "Claude Code",
+  state,
+  title: id,
+  branch: null,
+  cwd: PATH,
+  lastActivity: Date.now() - ago,
+  resumeCommand: "",
+  reply: "unknown",
+  transcript: { format: "claude-code", file: id },
+});
+
+async function open(path = PATH) {
+  const factories = keepFactories();
+  await factories.load(path);
+  return {
+    ...factories,
+    control: () => factories.control(path),
+    see: (...sessions: Session[]) => factories.move(path, sessions, Date.now()),
+  };
+}
+
+/** What a call to the computer answers, when the test says so. */
+function pending<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (cause: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+beforeEach(() => {
+  disk = { [PATH]: withFactory("A>B") };
+  log = [];
+  let sessions = 0;
+  load.mockReset().mockImplementation(async (path) => disk[path] ?? EMPTY_RECORD);
+  save.mockReset().mockImplementation(async (path, record) => {
+    if (record.version !== (disk[path]?.version ?? 0) + 1) return false;
+    disk[path] = record;
+    log.push(`saved ${statesIn(record)}`);
+    return true;
+  });
+  start.mockReset().mockImplementation(async (_, prompt) => {
+    log.push(`start ${prompt[0]}`);
+    return `s${++sessions}`;
+  });
+  stop.mockReset().mockResolvedValue();
+  conversation.mockReset().mockResolvedValue({
+    messages: [{ id: "1", from: "agent", text: "Done", endsTurn: true }],
+    start: 0,
+    end: 1,
+  });
+});
+
+it("saves that an agent is starting before it starts, and what it answered after", async () => {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1"));
+  await flush();
+  await factory.see(session("s1"), session("s2"));
+  expect(log).toEqual([
+    "saved A starting",
+    "start A",
+    "saved A working",
+    "saved A done,B starting",
+    "start B",
+    "saved A done,B working",
+    "saved A done,B done",
+  ]);
+  expect(activeRun(factory.control().record)).toBeNull();
+});
+
+it("starts nothing when it could not save", async () => {
+  const factory = await open();
+  save.mockRejectedValueOnce("The disk is full");
+  await expect(factory.control().run("Task")).rejects.toBe("The disk is full");
+  await flush();
+  expect(start).not.toHaveBeenCalled();
+  expect(factory.control().record.runs).toEqual([]);
+
+  await factory.control().run("Task");
+  await flush();
+  save.mockRejectedValueOnce("The disk is full");
+  await factory.see(session("s1"));
+  expect(start).toHaveBeenCalledOnce();
+  expect(factory.control().error).toBe("The disk is full");
+  await factory.see(session("s1"));
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(factory.control().error).toBeNull();
+});
+
+it("starts each agent once, with clicks and refreshes at the same time", async () => {
+  const factory = await open();
+  const runs = [factory.control().run("Task"), factory.control().run("Task")];
+  expect((await Promise.allSettled(runs)).map(({ status }) => status)).toEqual([
+    "fulfilled",
+    "rejected",
+  ]);
+  await flush();
+  const answer = pending<string>();
+  start.mockReturnValueOnce(answer.promise);
+  await Promise.all([factory.see(session("s1")), factory.see(session("s1"))]);
+  await Promise.all([factory.load(PATH), factory.see(session("s1"))]);
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(statesIn(factory.control().record)).toEqual(["A done", "B starting"]);
+  answer.resolve("s2");
+  await flush();
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+});
+
+it("two Chiyos open never start the same agent", async () => {
+  const [one, other] = [await open(), await open()];
+  await one.control().run("Task");
+  await flush();
+  await expect(other.control().run("Another")).rejects.toContain("already going");
+  await Promise.all([one.see(session("s1")), other.see(session("s1"))]);
+  await flush();
+  expect(log.filter((entry) => entry.startsWith("start"))).toEqual(["start A", "start B"]);
+  for (const factory of [one, other]) {
+    await factory.load(PATH);
+    expect(statesIn(factory.control().record)).toEqual(["A done", "B working"]);
+  }
+});
+
+it("keeps both what was edited and what moved at the same time", async () => {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  const edited = drawn("A>B B>C");
+  await Promise.all([factory.control().save(edited), factory.see(session("s1"))]);
+  await flush();
+  expect(disk[PATH]!.factory).toEqual(edited);
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+  await factory.see(session("s2"));
+  expect(activeRun(disk[PATH]!)).toBeNull();
+});
+
+it("an agent that answers after the run was stopped is stopped too, and nothing goes on", async () => {
+  const factory = await open();
+  const answer = pending<string>();
+  start.mockReturnValueOnce(answer.promise);
+  await factory.control().run("Task");
+  await factory.control().stop();
+  expect(stop).not.toHaveBeenCalled();
+  stop.mockRejectedValueOnce("no answer");
+  answer.resolve("s1");
+  await flush();
+  expect(stop).toHaveBeenCalledExactlyOnceWith("s1");
+  expect(factory.control().error).toContain("A could not be stopped, and may still be working");
+  await factory.see(session("s1"));
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it("stopping ends the agents at work, and says which one it could not", async () => {
+  disk[PATH] = withFactory("A>dock B>dock");
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  stop.mockRejectedValueOnce("no answer");
+  await expect(factory.control().stop()).rejects.toMatch(/^A could not be stopped/);
+  expect(stop.mock.calls).toEqual([["s1"], ["s2"]]);
+  expect(disk[PATH]!.runs[0]).toMatchObject({ stopped: true });
+});
+
+it("after Chiyo closed while starting, it asks the person instead of starting again", async () => {
+  start.mockReturnValueOnce(pending<string>().promise);
+  await (await open()).control().run("Task");
+  const factory = await open();
+  await factory.see();
+  await factory.load(PATH);
+  expect(start).toHaveBeenCalledOnce();
+  const [step] = factory.control().record.runs[0]!.steps;
+  expect(step?.error).toContain("may be running");
+  await factory.control().decide(step!.id, { kind: "retry" });
+  await flush();
+  expect(statesIn(disk[PATH]!)).toEqual(["A working"]);
+});
+
+it("an agent that did not start says why, and is not tried again alone", async () => {
+  start.mockRejectedValueOnce("claude took too long to respond. Check the board.");
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see();
+  expect(factory.control().record.runs[0]!.steps).toMatchObject([
+    { state: "failed", error: "claude took too long to respond. Check the board." },
+  ]);
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it("retries only after the old session was stopped, and only once", async () => {
+  disk[PATH] = withFactory("A>B", { A: { needsApproval: true } });
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1"));
+  const retry = () =>
+    factory.control().decide(factory.control().record.runs[0]!.steps[0]!.id, { kind: "retry" });
+  stop.mockRejectedValueOnce("no answer");
+  await expect(retry()).rejects.toContain("could not be stopped");
+  expect(start).toHaveBeenCalledOnce();
+  const clicks = await Promise.allSettled([retry(), retry()]);
+  expect(clicks.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  await flush();
+  expect(start).toHaveBeenCalledTimes(2);
+});
+
+it("a file that cannot be read is said, left alone, and does not stop other projects", async () => {
+  load.mockImplementation(async (path) => {
+    if (path === "/broken") throw "The file is invalid";
+    return disk[path]!;
+  });
+  const broken = await open("/broken");
+  expect(broken.control()).toMatchObject({ record: EMPTY_RECORD, error: "The file is invalid" });
+  await expect(broken.control().save(drawn("A"))).rejects.toBe("The file is invalid");
+  expect(save).not.toHaveBeenCalled();
+  await broken.load(PATH);
+  expect(broken.all()[PATH]).toMatchObject({ error: null });
+
+  load.mockResolvedValue(withFactory("A"));
+  await broken.load("/broken");
+  expect(broken.control()).toMatchObject({ error: null, record: { factory: drawn("A") } });
+});
+
+it("waits while it does not know what the sessions do, and says so if that goes on", async () => {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  const now = Date.now();
+  await factory.move(PATH, null, now);
+  expect(factory.control().error).toBeNull();
+  await factory.move(PATH, null, now + 61_000);
+  expect(factory.control().error).toContain("this run is waiting");
+  await factory.see(session("s1", "working"));
+  expect(factory.control().error).toBeNull();
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it("tries again later when a conversation could not be read", async () => {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  conversation.mockRejectedValueOnce("gone for a moment");
+  await factory.see(session("s1"));
+  expect(statesIn(disk[PATH]!)).toEqual(["A working"]);
+  await factory.see(session("s1"));
+  expect(statesIn(disk[PATH]!)?.[0]).toBe("A done");
+});
+
+it("talks to one agent alone, and remembers the conversation", async () => {
+  const factory = await open();
+  await factory.control().talk("B", "How is it going?");
+  expect(start).toHaveBeenCalledExactlyOnceWith(PATH, "B: How is it going?\n\nDo B.", {});
+  expect(disk[PATH]).toMatchObject({ chats: { B: "s1" }, runs: [] });
+  await expect(factory.control().talk("gone", "Hi")).rejects.toContain("no longer exists");
+});

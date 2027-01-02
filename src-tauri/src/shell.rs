@@ -1,7 +1,7 @@
 //! Runs `git`, `gh` and `claude` with a time limit.
 
 use std::{
-    io::Read,
+    io::{ErrorKind, Read},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -68,7 +68,12 @@ fn wait(mut command: Command, program: &str, timeout: Duration) -> Result<Output
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not run {program}: {e}"))?;
+        .map_err(|e| match e.kind() {
+            ErrorKind::ArgumentListTooLong => {
+                format!("The text is too long to hand to {program}. Nothing was sent.")
+            }
+            _ => format!("Could not run {program}: {e}"),
+        })?;
 
     // Read in parallel: a large output would fill the pipe and hang the process.
     let stdout = drain(child.stdout.take());
@@ -113,6 +118,13 @@ fn full_path() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_when_a_text_is_too_long() {
+        let text = "x".repeat(4 * 1024 * 1024);
+        let error = run("printf", &["%s", &text], "/").err().unwrap();
+        assert!(error.starts_with("The text is too long"), "{error}");
+    }
 
     #[test]
     fn gives_up_on_a_slow_program() {

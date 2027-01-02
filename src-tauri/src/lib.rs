@@ -47,8 +47,8 @@ fn load_factory(app: AppHandle, path: String) -> Result<Option<serde_json::Value
 }
 
 #[tauri::command(async)]
-fn save_factory(app: AppHandle, path: String, record: serde_json::Value) -> Result<(), String> {
-    json_file::save(&factories::file(&config_dir(&app)?, &path), &record)
+fn save_factory(app: AppHandle, path: String, record: serde_json::Value) -> Result<bool, String> {
+    factories::save(&factories::file(&config_dir(&app)?, &path), &record)
 }
 
 #[tauri::command(async)]

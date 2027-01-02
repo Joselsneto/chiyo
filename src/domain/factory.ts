@@ -82,6 +82,8 @@ export interface Run {
 
 /** Everything Chiyo keeps about a project's factory. */
 export interface FactoryRecord {
+  /** One more each time it is saved. Another Chiyo, open at the same time, may save it too. */
+  version: number;
   factory: Factory;
   /** Most recent first. Only the first one can still be going on. */
   runs: Run[];
@@ -99,6 +101,7 @@ export type Decision =
   | { kind: "retry" };
 
 export const EMPTY_RECORD: FactoryRecord = {
+  version: 0,
   factory: { agents: [], belts: [] },
   runs: [],
   chats: {},
@@ -211,11 +214,11 @@ export function sessionOf({ sessionId }: Pick<Step, "sessionId">, sessions: Sess
 /** Throws if what was stored is not a record. An empty one in its place would erase it. */
 export function parseFactory(stored: unknown): FactoryRecord {
   if (stored === null) return EMPTY_RECORD;
-  const { factory, runs, chats } = stored as Partial<FactoryRecord>;
+  const { version, factory, runs, chats } = stored as Partial<FactoryRecord>;
   const isFactory = (one: Partial<Factory> | undefined) =>
     Array.isArray(one?.agents) && Array.isArray(one.belts);
   const isRun = (run: Partial<Run> | null) => isFactory(run?.factory) && Array.isArray(run?.steps);
-  if (!isFactory(factory) || !Array.isArray(runs) || !runs.every(isRun) || !chats) {
+  if (typeof version !== "number" || !isFactory(factory) || !Array.isArray(runs) || !runs.every(isRun) || !chats) {
     throw "This project's factory was saved in a way Chiyo does not understand.";
   }
   return stored as FactoryRecord;
