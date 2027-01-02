@@ -24,6 +24,8 @@ export function App() {
     addProject,
     removeProject,
     dismissSession,
+    notifies,
+    toggleNotifications,
   } = useBoards();
   const [prompting, setPrompting] = useState<Prompting | null>(null);
   const [sent, setSent] = useState(false);
@@ -44,6 +46,14 @@ export function App() {
         <h1>Chiyo</h1>
         {isDemo && <span className="demo">sample data</span>}
         <div className="actions">
+          <button
+            type="button"
+            className="quiet"
+            title="Tells you when something starts waiting for you."
+            onClick={toggleNotifications}
+          >
+            Notifications: {notifies ? "on" : "off"}
+          </button>
           <button type="button" className="quiet" onClick={() => void refresh()}>
             Refresh
           </button>

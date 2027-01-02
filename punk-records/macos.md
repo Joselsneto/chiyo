@@ -11,3 +11,7 @@
   test the real app, make a throwaway build with another `identifier` that drives its own window.
 - Hiding a window in full screen leaves a black screen. Leave full screen first and hide it only
   after the animation: hidden earlier, macOS shows it again.
+- To see whether macOS got a notification, look for the app's identifier in `log show`, in the
+  `usernoted` process. Until the person allows them, it accepts notifications and shows none.
+- For sessions that change state on demand, open the app with `CLAUDE_CONFIG_DIR` set to a folder with
+  made-up session files.

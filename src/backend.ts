@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { sendNotification } from "@tauri-apps/plugin-notification";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
@@ -35,9 +36,14 @@ export interface Backend {
   /** Not a promise, so a dismissed session never flashes on the screen when the app opens. */
   loadDismissed(): Dismissed;
   saveDismissed(dismissed: Dismissed): void;
+  notify(notification: { title: string; body: string }): Promise<void>;
+  /** Whether the person wants notifications. They do until they say otherwise. */
+  loadNotifies(): boolean;
+  saveNotifies(notifies: boolean): void;
 }
 
 const DISMISSED_KEY = "dismissed-sessions";
+const NOTIFICATIONS_KEY = "notifications";
 
 async function liveSessions(): Promise<LiveSessions | null> {
   try {
@@ -78,6 +84,9 @@ const nativeBackend: Backend = {
   showWaitingCount: (count) => invoke("show_waiting_count", { count }),
   loadDismissed: () => parseDismissed(localStorage.getItem(DISMISSED_KEY)),
   saveDismissed: (dismissed) => localStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed)),
+  notify: async (notification) => sendNotification(notification),
+  loadNotifies: () => localStorage.getItem(NOTIFICATIONS_KEY) !== "off",
+  saveNotifies: (notifies) => localStorage.setItem(NOTIFICATIONS_KEY, notifies ? "on" : "off"),
 };
 
 /** In the browser (`pnpm dev`) there is no access to the computer, so it uses sample data. */
