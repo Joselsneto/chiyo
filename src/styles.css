@@ -109,6 +109,15 @@ button.quiet:hover {
   color: var(--problem);
 }
 
+/* The button can be far down the page, and this is the only sign that nothing was merged. */
+.refusal {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  background: var(--bg);
+}
+
 .muted,
 .reason {
   font-size: 14px;

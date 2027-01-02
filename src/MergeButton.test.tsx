@@ -45,7 +45,10 @@ it("asks before merging, and a second Enter cancels", async () => {
 it("asks again when a new commit arrives", async () => {
   const [pr] = await backend.pullRequests(PATH);
   await click("Merge");
-  vi.spyOn(backend, "pullRequests").mockResolvedValue([{ ...pr!, commit: "newer" }]);
+  // Only in its project: in all of them, another row could be the first one found.
+  vi.spyOn(backend, "pullRequests").mockImplementation(async (path) =>
+    path === PATH ? [{ ...pr!, commit: "newer" }] : [],
+  );
   await wait(65_000);
   expect(buttons()).toEqual(["Open PR", "Merge"]);
 });

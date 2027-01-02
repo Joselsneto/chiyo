@@ -114,7 +114,7 @@ export function App() {
       )}
 
       {refusal && (
-        <p className="error" role="alert">
+        <p className="error refusal" role="alert">
           {refusal}
         </p>
       )}
