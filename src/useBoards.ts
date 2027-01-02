@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backend } from "./backend";
 import { dismiss } from "./domain/dismissed";
+import { newlyWaiting, notificationFor } from "./domain/news";
 import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
 import type { LiveSessions } from "./providers";
@@ -17,7 +18,7 @@ const every = () => EVERY_MS[document.visibilityState];
 
 interface Reading {
   sessions: Session[];
-  pullRequests: PullRequest[];
+  pullRequests: PullRequest[] | null;
   githubNotice: string | null;
   pullRequestsReadAt: number;
 }
@@ -26,6 +27,7 @@ export function useBoards() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [readings, setReadings] = useState<Record<string, Reading>>({});
   const [dismissed, setDismissed] = useState(backend.loadDismissed);
+  const [notifies, setNotifies] = useState(backend.loadNotifies);
   const [now, setNow] = useState(Date.now);
   const [error, setError] = useState<string | null>(null);
   const cache = useRef<Record<string, Reading>>({});
@@ -90,6 +92,19 @@ export function useBoards() {
     }),
   );
 
+  const seen = useRef<ProjectBoard[]>([]);
+  useEffect(() => {
+    const notification = notificationFor(newlyWaiting(seen.current, boards));
+    // Kept up to date even when turned off, so turning it on does not announce old items.
+    seen.current = boards;
+    if (notification && notifies) void backend.notify(notification);
+  });
+
+  const toggleNotifications = () => {
+    setNotifies(!notifies);
+    backend.saveNotifies(!notifies);
+  };
+
   const dismissSession = (session: Session) => {
     const next = dismiss(dismissed, session, Date.now());
     setDismissed(next);
@@ -106,6 +121,8 @@ export function useBoards() {
     addProject: () => change(backend.pickAndAddProject),
     removeProject: (path: string) => change(() => backend.removeProject(path)),
     dismissSession,
+    notifies,
+    toggleNotifications,
   };
 }
 
@@ -127,7 +144,7 @@ async function readProject(
     // When offline, show the PRs from the last read along with the notice.
     return {
       sessions,
-      pullRequests: previous?.pullRequests ?? [],
+      pullRequests: previous?.pullRequests ?? null,
       githubNotice: messageOf(cause),
       pullRequestsReadAt: now,
     };

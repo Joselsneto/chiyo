@@ -118,4 +118,7 @@ export const demoBackend: Backend = {
   showWaitingCount: async () => {},
   loadDismissed: () => ({}),
   saveDismissed: () => {},
+  notify: async () => {},
+  loadNotifies: () => true,
+  saveNotifies: () => {},
 };

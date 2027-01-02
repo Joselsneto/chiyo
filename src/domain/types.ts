@@ -81,6 +81,8 @@ export interface ProjectBoard {
   status: Status;
   items: Item[];
   lastActivity: number | null;
+  /** False until GitHub answers for the first time. */
+  knowsPullRequests: boolean;
   /** Why the PRs could not be read, in plain language. */
   githubNotice: string | null;
 }
