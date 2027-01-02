@@ -15,6 +15,8 @@ const card = (name: string) =>
   )!;
 const toggle = (name: string) => card(name).querySelector<HTMLButtonElement>("[aria-expanded]")!;
 const isExpanded = (name: string) => toggle(name).getAttribute("aria-expanded") === "true";
+const button = (label: string) =>
+  [...document.querySelectorAll("button")].find((one) => one.textContent === label)!;
 const click = (element: HTMLElement) => act(async () => element.click());
 
 beforeEach(async () => {
@@ -72,14 +74,16 @@ it("the card's buttons and links do not expand it", async () => {
   const inside = card("plant-catalog").querySelectorAll<HTMLButtonElement>(
     "button:not([aria-expanded])",
   );
-  const [link, session, newSession, remove] = inside;
-  expect(inside).toHaveLength(4);
+  const [link, session, factory, newSession, remove] = inside;
+  expect(inside).toHaveLength(5);
 
   await click(link!);
   expect(openUrl).toHaveBeenCalledOnce();
   await click(session!);
   expect(document.querySelector("dialog.session")).not.toBeNull();
   await click(document.querySelector<HTMLButtonElement>("dialog .heading button")!);
+  await click(factory!);
+  await click(button("Back"));
   await click(newSession!);
   expect(document.querySelector("dialog")).not.toBeNull();
   const removeProject = vi.spyOn(backend, "removeProject").mockImplementation(backend.listProjects);
@@ -99,4 +103,23 @@ it("still lists the board's sessions when the history cannot be read", async () 
   await click(toggle("workshop-site"));
   expect(card("workshop-site").textContent).toContain("Translate the opening hours");
   expect(card("workshop-site").textContent).toContain("Could not read the earlier sessions");
+});
+
+it("opens a project's factory, and finds the board as it was when going back", async () => {
+  await click(toggle("tide-clock"));
+  await click(document.querySelector<HTMLElement>("[aria-label='Factory of tide-clock']")!);
+  expect(document.querySelector(".factory h1")!.textContent).toBe("tide-clock");
+  expect(card("tide-clock").closest("[hidden]")).not.toBeNull();
+
+  await click(button("Back"));
+  expect(card("tide-clock").closest("[hidden]")).toBeNull();
+  expect(isExpanded("tide-clock")).toBe(true);
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Factory of tide-clock");
+});
+
+it("opens the agent that waits for the person, from the list of what is waiting", async () => {
+  const open = document.querySelector<HTMLElement>(".waiting [aria-label^='Open Reviewer']")!;
+  await click(open);
+  expect(document.querySelector(".panel")!.getAttribute("aria-label")).toBe("Reviewer");
+  expect(document.querySelector(".panel .status")!.textContent).toBe("Choose where it goes");
 });

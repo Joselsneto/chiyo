@@ -50,13 +50,7 @@ export function RunBar(props: {
               </button>
             </p>
           ))}
-        {working.length > 0 && (
-          <p data-status="working">
-            {working
-              .map(({ name, startedAt }) => `${name} is working${forMinutes(startedAt, now)}`)
-              .join(". ")}
-          </p>
-        )}
+        {working.length > 0 && <p data-status="working">{whoWorks(working, now)}</p>}
         <p className="muted task">{run.task}</p>
       </div>
       <Stop onStop={onStop} />
@@ -64,9 +58,11 @@ export function RunBar(props: {
   );
 }
 
-function forMinutes(since: number | null | undefined, now: number): string {
-  const minutes = since ? Math.floor((now - since) / 60_000) : 0;
-  return minutes > 0 ? `, ${minutes} min` : "";
+function whoWorks(working: { name: string; startedAt?: number | null }[], now: number): string {
+  const names = new Intl.ListFormat("en").format(working.map(({ name }) => name));
+  if (working.length > 1) return `${names} are working`;
+  const minutes = Math.floor((now - (working[0]?.startedAt ?? now)) / 60_000);
+  return `${names} is working${minutes > 0 ? `, ${minutes} min` : ""}`;
 }
 
 function NewRun(props: {

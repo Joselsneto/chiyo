@@ -24,7 +24,6 @@
 
 .floor {
   position: relative;
-  margin: 0 auto;
   background: var(--floor);
   user-select: none;
 }
@@ -47,7 +46,7 @@
   fill: none;
 }
 
-/* Where two belts cross, the last one passes over the other. */
+/* Where a belt passes over another one. */
 .belts .gap {
   stroke: var(--floor);
   stroke-width: 28;
@@ -153,6 +152,8 @@
 
 .signs span {
   position: absolute;
+  pointer-events: auto;
+  pointer-events: auto;
   height: 22px;
   padding: 0 7px;
   transform: translate(-50%, -50%);
@@ -867,10 +868,17 @@ summary {
 
 .steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
+}
+
+.steps li,
+.now {
+  overflow-wrap: anywhere;
 }
 
 .steps li > div:first-child {
@@ -905,6 +913,24 @@ summary {
   .workshop {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* The panel goes between the floor and the rest. */
+  .workshop > div {
+    display: contents;
+  }
+
+  .beside {
+    order: 1;
+  }
+
+  /* The panel goes between the floor and the rest. */
+  .workshop > div {
+    display: contents;
+  }
+
+  .beside {
+    order: 1;
   }
 
   .panel {

@@ -78,10 +78,28 @@ export function removeAgent({ agents, belts }: Factory, id: string): Factory {
   };
 }
 
+/** Where a machine can really go: at most one cell beyond the others, or the floor would be endless. */
+export function nearestCell({ agents }: Factory, id: string, { x, y }: Point): Point {
+  const others = agents.filter((agent) => agent.id !== id);
+  const within = (value: number, taken: number[]) =>
+    Math.min(Math.max(0, value), Math.max(-1, ...taken) + 1);
+  return {
+    x: within(
+      x,
+      others.map((agent) => agent.x),
+    ),
+    y: within(
+      y,
+      others.map((agent) => agent.y),
+    ),
+  };
+}
+
 /** Whoever was in that cell goes to where the other one came from. */
-export function placeAgent(factory: Factory, id: string, { x, y }: Point): Factory {
+export function placeAgent(factory: Factory, id: string, cell: Point): Factory {
+  const { x, y } = nearestCell(factory, id, cell);
   const moved = factory.agents.find((agent) => agent.id === id);
-  if (!moved) return factory;
+  if (!moved || (moved.x === x && moved.y === y)) return factory;
   const there = factory.agents.find((agent) => agent.x === x && agent.y === y);
   const swapped = there ? changeAgent(factory, there.id, { x: moved.x, y: moved.y }) : factory;
   return changeAgent(swapped, id, { x, y });

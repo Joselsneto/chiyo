@@ -36,9 +36,9 @@ export function App() {
   } = useBoards();
   const [factoryAt, setFactoryAt] = useState<{ path: string; agentId: string | null } | null>(null);
   const factoryBoard = boards.find(({ project }) => project.path === factoryAt?.path);
-  const keepScroll = useScrollOfBoard(factoryBoard !== undefined);
+  const keepPlace = usePlaceOnBoard(factoryBoard?.project.path);
   const openFactory = (path: string, stepId?: string) => {
-    keepScroll();
+    keepPlace();
     const step = factoryOf(path).record.runs[0]?.steps.find(({ id }) => id === stepId);
     setSent(false);
     setFactoryAt({ path, agentId: step?.agentId ?? null });
@@ -196,13 +196,20 @@ export function App() {
   );
 }
 
-/** Goes back to where the board was. Call the result before leaving it. */
-function useScrollOfBoard(isAway: boolean): () => void {
+const factoryButtonId = (path: string) => `factory ${path}`;
+
+/** Finds the board where it was left. Call the result before opening a project's factory. */
+function usePlaceOnBoard(factoryPath: string | undefined): () => void {
   const top = useRef(0);
+  const last = useRef<string>(undefined);
   useLayoutEffect(() => {
     // It returns a promise in some browsers, which an effect must not do.
-    window.scrollTo?.(0, isAway ? 0 : top.current);
-  }, [isAway]);
+    window.scrollTo?.(0, factoryPath ? 0 : top.current);
+    if (!factoryPath && last.current) {
+      document.getElementById(factoryButtonId(last.current))?.focus({ preventScroll: true });
+    }
+    last.current = factoryPath;
+  }, [factoryPath]);
   return () => void (top.current = window.scrollY);
 }
 
@@ -282,6 +289,7 @@ function ProjectCard(props: {
         <button
           type="button"
           className="quiet"
+          id={factoryButtonId(project.path)}
           aria-label={`Factory of ${project.name}`}
           onClick={() => onOpenFactory()}
         >

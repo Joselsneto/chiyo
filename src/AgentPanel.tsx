@@ -45,8 +45,12 @@ export function AgentPanel(props: {
 
   // A new agent still has to be told what it does. For the others, the panel is read from the top.
   useEffect(() => {
-    if (onEdit && !instructions) panel.current?.querySelector("input")?.select();
-    else panel.current?.focus({ preventScroll: true });
+    if (onEdit && !instructions) {
+      const field = panel.current?.querySelector("input");
+      // Selecting the text does not focus it in every browser.
+      field?.focus();
+      field?.select();
+    } else panel.current?.focus({ preventScroll: true });
     // In a narrow window it comes after the floor, where it could open without being seen.
     const { top = 0 } = panel.current?.getBoundingClientRect() ?? {};
     if (top > window.innerHeight * 0.8) panel.current?.scrollIntoView?.();
@@ -78,8 +82,7 @@ export function AgentPanel(props: {
         <StepNow
           key={step.id}
           step={step}
-          factory={run.factory}
-          isOver={run.endedAt !== null}
+          run={run}
           session={sessionOf(step, sessions)}
           onOpen={onOpen}
           onDecide={(decision) => onDecide(step.id, decision)}
@@ -119,17 +122,18 @@ export function AgentPanel(props: {
 /** What it did or is doing in the run, and what the person can do about it. */
 function StepNow(props: {
   step: Step;
-  factory: Factory;
-  /** With the run over, its result is what the person came for. */
-  isOver: boolean;
+  run: Run;
   session: Session | null;
   onOpen: (session: Session) => void;
   onDecide: (decision: Decision) => Promise<void>;
 }) {
-  const { step, factory, isOver, session, onOpen, onDecide } = props;
+  const { step, run, session, onOpen, onDecide } = props;
+  const { factory, steps } = run;
   const { agentId, state, result, outcome, error } = step;
   const { busy, error: refused, act } = useAction();
   const outcomes = outcomesOf(factory, agentId);
+  const isOver = run.endedAt !== null;
+  const isAlone = steps.every((one) => one === step || one.state === "done");
 
   const decide = (label: string, decision: Decision) => (
     <button
@@ -150,7 +154,10 @@ function StepNow(props: {
   const decisions: Partial<Record<Step["state"], ReactNode>> = {
     approval: passOn,
     choice: passOn,
-    failed: decide("Go on without it", { kind: "pass", outcome: null }),
+    failed: decide(isAlone ? "End the run here" : "Go on without it", {
+      kind: "pass",
+      outcome: null,
+    }),
   };
   const canDecide = isOver ? undefined : decisions[state];
   return (
@@ -161,6 +168,7 @@ function StepNow(props: {
       )}
       {error && <p className="error">{error}</p>}
       {result && (
+        // With the run over, its result is what the person came for.
         <details open={isOver || canDecide !== undefined}>
           <summary>Its result</summary>
           {/* Focusable so that the keyboard can scroll it. */}
@@ -192,7 +200,7 @@ function whereTo({ agents, belts }: Factory, from: string, outcome: string | nul
     .filter((belt) => belt.from === from)
     .filter(({ when }) => when === null || (outcome !== null && isSameOutcome(when, outcome)))
     .flatMap(({ to }) => agents.find(({ id }) => id === to)?.name ?? []);
-  return names.length > 0 ? `to ${names.join(" and ")}` : "out of the factory";
+  return names.length > 0 ? `to ${new Intl.ListFormat("en").format(names)}` : "out of the factory";
 }
 
 const PLACES = [
@@ -238,16 +246,19 @@ function Settings(props: {
       <Deliveries {...{ agent, factory, onEdit }} />
       <h3>Move it</h3>
       <div className="decisions">
-        {PLACES.map(([label, dx, dy]) => (
-          <button
-            key={label}
-            type="button"
-            disabled={x + dx < 0 || y + dy < 0}
-            onClick={() => onEdit(placeAgent(factory, id, { x: x + dx, y: y + dy }))}
-          >
-            {label}
-          </button>
-        ))}
+        {PLACES.map(([label, dx, dy]) => {
+          const moved = placeAgent(factory, id, { x: x + dx, y: y + dy });
+          return (
+            <button
+              key={label}
+              type="button"
+              disabled={moved === factory}
+              onClick={() => onEdit(moved)}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
       <button type="button" className="quiet remove" onClick={onRemove}>
         Remove this agent

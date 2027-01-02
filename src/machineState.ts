@@ -76,7 +76,7 @@ function awaited(step: Step, { steps, factory }: Run): string {
     .filter(({ id }) => id !== step.agentId && reaches(factory.belts, id, step.agentId))
     .filter(({ id }) => steps.some(({ agentId, state }) => agentId === id && state !== "done"))
     .map(({ name }) => name);
-  return names.join(" and ") || "the others";
+  return names.length > 0 ? new Intl.ListFormat("en").format(names) : "the others";
 }
 
 /** The steps whose result left the factory, in order. */

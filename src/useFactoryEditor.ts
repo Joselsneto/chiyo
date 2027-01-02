@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { FactoryControl } from "./domain/factory-control";
-import type { Factory } from "./domain/factory";
+import type { Agent, Factory } from "./domain/factory";
+import { removeAgent } from "./factoryEdits";
 
 /** Kept after leaving the page, so that a change that could not be saved is not lost. */
 const unsaved = new Map<string, Factory>();
@@ -9,7 +10,7 @@ const unsaved = new Map<string, Factory>();
 export function useFactoryEditor(path: string, control: FactoryControl) {
   const [edited, setEdited] = useState<Factory | null>(unsaved.get(path) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ what: string; factory: Factory } | null>(null);
+  const [removed, setRemoved] = useState<{ agent: Agent; factory: Factory } | null>(null);
   const latest = useRef(control);
   latest.current = control;
   const queue = useRef(Promise.resolve());
@@ -33,15 +34,20 @@ export function useFactoryEditor(path: string, control: FactoryControl) {
     return saving;
   };
 
-  /** With `what`, the person can take it back until the next change. */
-  const edit = (next: Factory, what?: string) => {
+  const edit = (next: Factory) => {
     if (next === factory) return;
-    setUndo(what ? { what, factory } : null);
+    setRemoved(null);
     setEdited(next);
     unsaved.set(path, next);
     // The reason is already on the screen.
     save().catch(() => {});
   };
 
-  return { factory, edit, save, error, undo };
+  /** The person can take it back until the next change. */
+  const remove = (agent: Agent) => {
+    edit(removeAgent(factory, agent.id));
+    setRemoved({ agent, factory });
+  };
+
+  return { factory, edit, remove, removed, save, error };
 }

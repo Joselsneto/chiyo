@@ -4,7 +4,7 @@ import { backend } from "./backend";
 import { activeRun, sessionOf } from "./domain/factory";
 import type { FactoryControl } from "./domain/factory-control";
 import type { Item, ProjectBoard, Session } from "./domain/types";
-import { addAgent, connect, firstLine, placeAgent, removeAgent } from "./factoryEdits";
+import { addAgent, connect, firstLine, placeAgent } from "./factoryEdits";
 import { Floor, type FloorEditing } from "./Floor";
 import { machineState } from "./machineState";
 import type { LiveSessions } from "./providers";
@@ -33,6 +33,7 @@ export function FactoryPage(props: {
   const [selected, setSelected] = useState(agentId);
   const [wantsToEdit, setWantsToEdit] = useState(false);
   const editor = useFactoryEditor(project.path, control);
+  const { removed } = editor;
   // The sessions of an earlier run may no longer be on the board.
   const [older, setOlder] = useState<Session[]>([]);
   const sessions = [...board.sessions, ...older];
@@ -47,6 +48,7 @@ export function FactoryPage(props: {
   /** What gets the focus may only be there after the screen updates. */
   const focus = (selector: string) =>
     setTimeout(() => page.current?.querySelector<HTMLElement>(selector)?.focus());
+  const focusAgent = (id: string) => focus(`[data-agent="${id}"] .body`);
 
   const add = (after: string | null) => {
     const { factory: next, id } = addAgent(factory, after);
@@ -101,10 +103,16 @@ export function FactoryPage(props: {
           </button>
         </div>
       )}
-      {editor.undo && isEditing && (
+      {removed && isEditing && (
         <div className="notice offer undo" role="status">
-          <p className="muted">{editor.undo.what}</p>
-          <button type="button" onClick={() => editor.edit(editor.undo!.factory)}>
+          <p className="muted">Removed {removed.agent.name}.</p>
+          <button
+            type="button"
+            onClick={() => {
+              editor.edit(removed.factory);
+              focusAgent(removed.agent.id);
+            }}
+          >
             Undo
           </button>
         </div>
@@ -189,13 +197,13 @@ export function FactoryPage(props: {
             }}
             onEdit={isEditing ? editor.edit : null}
             onRemove={() => {
-              editor.edit(removeAgent(factory, agent.id), `Removed ${agent.name}.`);
+              editor.remove(agent);
               setSelected(null);
               focus(".undo button");
             }}
             onClose={() => {
               setSelected(null);
-              focus(`[data-agent="${agent.id}"] .body`);
+              focusAgent(agent.id);
             }}
           />
         )}
@@ -228,9 +236,9 @@ function PullRequests({ items }: { items: Item[] }) {
   return (
     <ul className="items">
       {items.map(
-        ({ id, title, reason, action }) =>
+        ({ id, status, title, reason, action }) =>
           action.kind === "open" && (
-            <li key={id}>
+            <li key={id} data-status={status}>
               <button
                 type="button"
                 className="item-title link"

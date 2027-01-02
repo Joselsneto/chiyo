@@ -39,20 +39,25 @@ export function useDragging(pointOf: (event: PointerEvent) => Point, onDrop: (dr
     onPointerDown(event: PointerEvent) {
       wasDragged.current = false;
       if (event.button !== 0) return;
+      // The first movement can already be outside of it.
+      event.currentTarget.setPointerCapture(event.pointerId);
       pressed.current = { x: event.clientX, y: event.clientY, from: pointOf(event) };
     },
     onPointerMove(event: PointerEvent) {
       const start = pressed.current;
-      if (!start) return;
+      if (!start || event.buttons === 0) return;
       if (!wasDragged.current) {
         if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_FROM) return;
         wasDragged.current = true;
-        event.currentTarget.setPointerCapture(event.pointerId);
       }
       setDrag({ kind, agentId, from: start.from, to: pointOf(event) });
     },
-    onPointerUp() {
-      if (pressed.current && drag) onDrop(drag);
+    onPointerUp(event: PointerEvent) {
+      const start = pressed.current;
+      // Not what is on the screen, because a fast movement can end before it updates.
+      if (start && wasDragged.current) {
+        onDrop({ kind, agentId, from: start.from, to: pointOf(event) });
+      }
       cancel();
     },
     onPointerCancel: cancel,

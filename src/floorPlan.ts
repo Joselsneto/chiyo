@@ -34,8 +34,12 @@ export interface Route {
   /** The last stretch, where the arrow goes. */
   end: [Point, Point];
   sign: Sign | null;
-  /** Belts with the same one split or join somewhere, so they are drawn as a single surface. */
-  family: string;
+}
+
+/** Where a belt passes over another one it has nothing to do with. */
+export interface Bridge extends Point {
+  /** The one on top. There it always goes up or down. */
+  route: string;
 }
 
 /** `x` and `y` are its middle. */
@@ -51,6 +55,7 @@ export interface Plan {
   columns: number;
   rows: number;
   routes: Route[];
+  bridges: Bridge[];
 }
 
 export const routeId = (from: string | null, to: string | null) => `${from ?? ""}>${to ?? ""}`;
@@ -63,9 +68,13 @@ export const placeOf = ({ x, y }: Point): Point => ({
 
 /** The cell under a point of the floor. */
 export const cellAt = ({ x, y }: Point): Point => ({
-  x: Math.max(0, Math.floor((x - LEFT) / CELL.width)),
-  y: Math.max(0, Math.floor(y / CELL.height)),
+  x: Math.floor((x - LEFT) / CELL.width),
+  y: Math.floor(y / CELL.height),
 });
+
+const columnsOf = ({ agents }: Factory) => Math.max(1, ...agents.map(({ x }) => x + 1));
+const widthFor = (columns: number) => LEFT * 2 + columns * CELL.width;
+export const widthOf = (factory: Factory) => widthFor(columnsOf(factory));
 
 /**
  * `starts` are the agents that get the task itself.
@@ -73,17 +82,19 @@ export const cellAt = ({ x, y }: Point): Point => ({
  */
 export function planFloor(factory: Factory, starts: string[], spare = 0): Plan {
   const { agents } = factory;
-  const columns = Math.max(1, ...agents.map(({ x }) => x + 1)) + spare;
+  const columns = columnsOf(factory) + spare;
   const rows = Math.max(1, ...agents.map(({ y }) => y + 1)) + spare;
   const lines = linesOf(factory, starts);
   const taken = new Set(agents.map(({ x, y }) => `${x},${y}`));
   const drafts = lines.map((line) => ({ line, turns: turnsOf(line, columns, taken) }));
   const lanes = lanesOf(drafts);
   const signs: Sign[] = [];
-  const familyOf = familiesOf(lines);
-  const routes = drafts.map(({ line, turns }, index): Route => {
-    const points = pointsOf(turns, lanes[index] ?? []);
-    return {
+  const drawn = drafts.map(({ line, turns }, index) => ({
+    line,
+    points: pointsOf(turns, lanes[index] ?? []),
+  }));
+  const routes = drawn.map(
+    ({ line, points }): Route => ({
       id: line.id,
       from: line.from?.id ?? null,
       to: line.to?.id ?? null,
@@ -91,15 +102,15 @@ export function planFloor(factory: Factory, starts: string[], spare = 0): Plan {
       path: roundedPath(points),
       end: points.slice(-2) as [Point, Point],
       sign: signOf(line.outcomes, points, signs),
-      family: familyOf(line),
-    };
-  });
+    }),
+  );
   return {
-    width: LEFT * 2 + columns * CELL.width,
+    width: widthFor(columns),
     height: rows * CELL.height + 20,
     columns,
     rows,
     routes,
+    bridges: bridgesOf(drawn),
   };
 }
 
@@ -143,18 +154,22 @@ function linesOf(factory: Factory, starts: string[]): Line[] {
   return [...lines.values()];
 }
 
-function familiesOf(lines: Line[]): (line: Line) => string {
-  const parent = new Map<string, string>();
-  const root = (key: string): string => {
-    const above = parent.get(key);
-    return above === undefined || above === key ? key : root(above);
-  };
-  const ends = ({ from, to }: Line) => [`from ${from?.id ?? ""}`, `to ${to?.id ?? ""}`] as const;
-  for (const line of lines) {
-    const [from, to] = ends(line);
-    parent.set(root(from), root(to));
-  }
-  return (line) => root(ends(line)[0]);
+const isJoined = (a: Line, b: Line) => a.from === b.from || a.to === b.to;
+
+function bridgesOf(drawn: { line: Line; points: Point[] }[]): Bridge[] {
+  const stretches = drawn.flatMap(({ line, points }) =>
+    points.slice(1).map((q, index) => ({ line, p: points[index]!, q })),
+  );
+  const isInside = (value: number, a: number, b: number) =>
+    value > Math.min(a, b) && value < Math.max(a, b);
+  return stretches
+    .filter(({ p, q }) => p.x === q.x)
+    .flatMap(({ line, p: { x, y }, q }) =>
+      stretches
+        .filter((other) => other.p.y === other.q.y && !isJoined(line, other.line))
+        .filter(({ p, q: end }) => isInside(x, p.x, end.x) && isInside(p.y, y, q.y))
+        .map(({ p }) => ({ x, y: p.y, route: line.id })),
+    );
 }
 
 /** A stretch of a belt. In an aisle it can move aside to let others through. */
@@ -170,11 +185,8 @@ interface Turns {
   end: Point;
 }
 
-const columnAisle = (column: number): Stretch => ({
-  along: "y",
-  at: LEFT + column * CELL.width,
-  aisle: `column ${column}`,
-});
+/** The first and last aisles are next to a dock, which would cover their belts. */
+const FROM_DOCK = 12;
 const rowAisle = (row: number): Stretch => ({
   along: "x",
   at: row * CELL.height + AISLE_Y,
@@ -193,8 +205,12 @@ function turnsOf({ from, to }: Line, columns: number, taken: Set<string>): Turns
   };
   const exit = { x: from ? middle(a.x) + MACHINE.width / 2 : DOCK, y: beltY(a.y) };
   const entry = {
-    x: to ? middle(b.x) - MACHINE.width / 2 : LEFT * 2 + columns * CELL.width - DOCK,
+    x: to ? middle(b.x) - MACHINE.width / 2 : widthFor(columns) - DOCK,
     y: beltY(b.y),
+  };
+  const columnAisle = (column: number): Stretch => {
+    const aside = column === 0 ? FROM_DOCK : column === columns ? -FROM_DOCK : 0;
+    return { along: "y", at: LEFT + column * CELL.width + aside, aisle: `column ${column}` };
   };
   const level = (y: number): Stretch => ({ along: "x", at: beltY(y) });
 
@@ -255,8 +271,7 @@ function lanesOf(drafts: { line: Line; turns: Turns }[]): number[][] {
             one.lane === lane &&
             one.lo < hi &&
             one.hi > lo &&
-            one.line.from !== line.from &&
-            one.line.to !== line.to,
+            !isJoined(one.line, line),
         );
       // With more belts than lanes the last ones overlap, which is better than crossing a machine.
       const lane = [0, 1, -1].find(isFree) ?? 0;
