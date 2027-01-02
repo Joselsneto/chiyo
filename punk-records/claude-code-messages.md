@@ -6,6 +6,9 @@ Checked in 213 real files, of up to 368 MB. Where the files are is in `claude-co
   `task-notification` or `peer` (another agent). Without `origin`, go by the text: what is internal
   starts with a tag or a bracket.
 - Even a `human` line can have `<system-reminder>` blocks around what was typed.
+- **A text from the agent is not always the end of its turn.** Only `stop_reason: "end_turn"` is: with
+  `tool_use` it goes on. An error, such as a usage limit, is written as if the agent had said it, with
+  `<synthetic>` as its `model`.
 - A slash command is a `user` line with `<command-name>` and `<command-args>`, in any order.
 - **What is typed while the agent works is not a `user` line.** It is an `attachment` of type
   `queued_command`, with `commandMode: "prompt"`. Notifications and other agents use the same type.

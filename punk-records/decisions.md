@@ -4,6 +4,14 @@
 - **Read before controlling:** Chiyo started by only reading what Claude Code and GitHub already
   record. Now that the reading is reliable it also starts and answers sessions, by handing the
   prompt to the provider's command line. It still never writes to a project or a session by itself.
+- **In a factory, one click sends many prompts:** the person's click starts a run, and the belts
+  they drew send the next prompts, because asking at each step would not be automation. What keeps it
+  in hand: each agent has the person's own permissions and no more, works at most 3 times by itself,
+  and a missing or failed result stops and asks. Nothing is guessed.
+- **A step that may have started is never started again by Chiyo:** two agents doing the same work is
+  worse than a run that waits. So "starting" is saved first, and only the person can retry.
+- **Nobody waits for a belt that closes a loop:** if loops counted, two builders whose reviewer sends
+  work back to both would wait for each other and work one after the other.
 - **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.
   That is why Noodle, which merges locally into the main branch, was ruled out.
 - **pstack as the orchestrator:** instead of building one, we use the `autopilot-stack` playbook,

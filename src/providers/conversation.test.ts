@@ -32,6 +32,20 @@ describe("a Claude Code conversation", () => {
     ]);
   });
 
+  it("says which text ended the turn, and not one before a tool call or an error", () => {
+    const text = (stop_reason: string, model = "claude-opus-5-6") =>
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "text", text: "Done." }], stop_reason, model },
+      });
+    const ends = (line: string) => parseClaudeCode(line).map(({ endsTurn }) => endsTurn ?? false);
+    expect(ends(text("end_turn"))).toEqual([true]);
+    expect(ends(text("tool_use"))).toEqual([false]);
+    expect(ends(text("max_tokens"))).toEqual([false]);
+    expect(ends(text("stop_sequence", "<synthetic>"))).toEqual([false]);
+    expect(ends(text("end_turn", "<synthetic>"))).toEqual([false]);
+  });
+
   it("leaves out unknown lines, subagents and internal messages", () => {
     const text = [{ type: "text", text: "inner" }];
     expect(
