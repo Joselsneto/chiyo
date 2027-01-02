@@ -102,6 +102,10 @@ its part, and its result goes to the next one.
   continues the conversations it stopped, where they were. No other failure is tried again by itself.
 - The work goes from agent to agent in the same worktree when there is one line to follow. Branches get
   one worktree each. Agents are told to commit there, and not to push unless your instructions say so.
+- Once the next agent is at work with its result, an agent's session is stopped, which gives its memory
+  back. You can still open it and go on with the conversation. The ones whose result went to nobody
+  else, such as the last one, stay, and so do the ones you talked with. A terminal where you had it open
+  with `claude attach` closes it, and says how to come back.
 - With Chiyo closed, the agents at work finish, but no other starts until you open it again.
 
 Chiyo keeps each factory, with its last 10 runs, in a file of its own, in its settings folder.

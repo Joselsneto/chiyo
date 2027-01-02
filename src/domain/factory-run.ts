@@ -145,6 +145,13 @@ export function reopened(run: Run): Run {
     );
 }
 
+/**
+ * The steps whose result another agent is already working with. Not in it are the ones that hold
+ * their result, and the last ones, whose result nobody else got.
+ */
+export const handedOver = ({ steps }: Run): Step[] =>
+  steps.filter(({ id }) => steps.some(({ from, sessionId }) => sessionId && from.includes(id)));
+
 /** It is not at work. All but the ones that a usage limit paused wait for the person. */
 export const canDecide = ({ state }: Step) =>
   state === "approval" || state === "choice" || state === "failed" || state === "paused";

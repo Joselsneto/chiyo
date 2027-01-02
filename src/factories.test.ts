@@ -489,3 +489,145 @@ it("does not read what a step spent while there is no result", async () => {
   await factory.see(session("s1"));
   expect(tokens).not.toHaveBeenCalled();
 });
+
+/** A session with nothing to do, whose process is still there. */
+const idle = (id: string, ago?: number): Session => ({
+  ...session(id, "finished", ago),
+  isIdle: true,
+});
+
+/** A run where B is at work with what A did. What the computer says now can be set apart. */
+async function handedOn(now: Session[] = [idle("s1")]) {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(idle("s1"));
+  await flush();
+  sessions.mockResolvedValue(now);
+  const refresh = async (...seen: Session[]) => {
+    await factory.see(...(seen.length > 0 ? seen : [idle("s1"), session("s2", "working")]));
+    await flush();
+  };
+  return { factory, refresh };
+}
+
+it("stops an agent once the next one is at work with its result, and never the last one", async () => {
+  const { factory, refresh } = await handedOn();
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+  expect(stop).not.toHaveBeenCalled();
+  await refresh();
+  expect(stop.mock.calls).toEqual([["s1-whole"]]);
+  await refresh(session("s1", "finished", 0), idle("s2"));
+  expect(activeRun(disk[PATH]!)).toBeNull();
+  sessions.mockResolvedValue([idle("s2")]);
+  await refresh(session("s1", "finished", 0), idle("s2"));
+  expect(stop).toHaveBeenCalledOnce();
+  // What stopping wrote to its file moved nothing.
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(statesIn(factory.control().record)).toEqual(["A done", "B done"]);
+});
+
+it.each([
+  ["waits for the person", session("s1", "question")],
+  ["was answered and is at work", session("s1", "working")],
+  ["is open elsewhere, or already ended", session("s1")],
+])("leaves alone an agent that %s", async (_, one) => {
+  // Both when the refresh sees it, and when it changed right after that.
+  const late = await handedOn([one]);
+  await late.refresh();
+  sessions.mockResolvedValue([idle("s1")]);
+  await late.refresh(one, session("s2", "working"));
+  expect(stop).not.toHaveBeenCalled();
+  // Until it is idle again with the same result, as when only a window was closed.
+  await late.refresh();
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+it("leaves alone an agent that the person talked with after its result, and reads it once", async () => {
+  const { refresh } = await handedOn([idle("s1", 0)]);
+  conversation.mockClear().mockResolvedValue({
+    messages: [{ id: "2", from: "agent", text: "You are welcome", endsTurn: true }],
+    start: 0,
+    end: 1,
+  });
+  await refresh();
+  await refresh();
+  expect(stop).not.toHaveBeenCalled();
+  expect(conversation).toHaveBeenCalledOnce();
+});
+
+it("stops one with only metadata after its result, but not before it can read that", async () => {
+  const { refresh } = await handedOn([idle("s1", 0)]);
+  conversation.mockRejectedValueOnce("gone for a moment");
+  await refresh();
+  expect(stop).not.toHaveBeenCalled();
+  await refresh();
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+it("an agent that could not be stopped changes nothing, and is not tried at every refresh", async () => {
+  const { factory, refresh } = await handedOn();
+  stop.mockRejectedValue("no answer");
+  await refresh();
+  log = [];
+  await refresh();
+  expect(stop).toHaveBeenCalledOnce();
+  expect(factory.control().error).toBeNull();
+  expect(log).toEqual([]);
+  await refresh(idle("s1"), idle("s2"));
+  expect(activeRun(disk[PATH]!)).toBeNull();
+});
+
+it("stops what was left when Chiyo closed, one at each refresh, even if the run ended", async () => {
+  disk[PATH] = withFactory("A>B B>C");
+  const { refresh } = await handedOn([]);
+  await refresh(session("s1"), idle("s2"));
+  await refresh(session("s1"), session("s2"), idle("s3"));
+  expect(activeRun(disk[PATH]!)).toBeNull();
+  expect(stop).not.toHaveBeenCalled();
+
+  const all = [idle("s1"), idle("s2"), idle("s3")];
+  sessions.mockResolvedValue(all);
+  const again = await open();
+  for (const stopped of [["s1-whole"], ["s1-whole", "s2-whole"], ["s1-whole", "s2-whole"]]) {
+    await again.see(...all);
+    await flush();
+    expect(stop.mock.calls.flat()).toEqual(stopped);
+  }
+});
+
+it("does not read again what an agent spent when it only stops it", async () => {
+  tokens.mockResolvedValue(84_000);
+  const { refresh } = await handedOn([idle("s1", 0)]);
+  await refresh();
+  expect(stop).toHaveBeenCalledOnce();
+  // What stopping wrote to its file is not news either.
+  await refresh(session("s1", "finished", 0), session("s2", "working"));
+  expect(tokens).toHaveBeenCalledOnce();
+  expect(disk[PATH]!.runs[0]!.steps[0]!.tokens).toBe(84_000);
+});
+
+it("at the ceiling, an agent stays until the next one starts with its result", async () => {
+  await (await open()).control().run("Task");
+  await flush();
+  disk[PATH]!.runs[0]!.ceiling = 1;
+  const factory = await open();
+  const refresh = async (...seen: Session[]) => {
+    await factory.see(...seen);
+    await flush();
+  };
+  sessions.mockResolvedValue([idle("s1")]);
+  await refresh(idle("s1"));
+  await refresh(idle("s1"));
+  const [, asking] = factory.control().record.runs[0]!.steps;
+  expect(asking).toMatchObject({ state: "failed", atCeiling: true });
+  expect(stop).not.toHaveBeenCalled();
+
+  await factory.control().decide(asking!.id, { kind: "retry" });
+  await flush();
+  await refresh(idle("s1"), session("s2", "working"));
+  expect(stop.mock.calls).toEqual([["s1-whole"]]);
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+  // The one that was stopped still counts.
+  expect(disk[PATH]!.runs[0]!.ceiling).toBe(21);
+});

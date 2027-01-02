@@ -9,6 +9,7 @@ export type { LiveSessions, RawSession };
 
 const PARSERS = { "claude-code": claudeCode.parseSession, codex: codex.parseSession };
 const REPLIES = { "claude-code": claudeCode.findReply, codex: () => "unsupported" as const };
+const IDLE = { "claude-code": claudeCode.isIdle, codex: () => false };
 const MESSAGES = { "claude-code": claudeCode.parseMessages, codex: codex.parseMessages };
 
 /** The id, as in `Session`, of a session that was just started, or its beginning. */
@@ -61,6 +62,7 @@ export function parseSession(
         id: `${raw.provider}-${session.id}`,
         cwd: raw.cwd,
         reply: REPLIES[raw.provider](raw, session.state, live),
+        isIdle: IDLE[raw.provider](raw.id, session.state, live),
         transcript: { format: raw.provider, file: raw.file },
       }
     );
