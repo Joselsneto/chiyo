@@ -52,6 +52,8 @@ export function useBoards() {
           const read = backend.sessions(path, startedAt, live, ofFactory);
           const sessions = live && (await read.catch(() => null));
           await factories.move(path, sessions, startedAt);
+          // Only now is it known whether the last task ended.
+          await factories.startDaily(path, sessions);
           const next = await readProject(path, startedAt, read, cache.current[path], force);
           cache.current = { ...cache.current, [path]: next };
         }),

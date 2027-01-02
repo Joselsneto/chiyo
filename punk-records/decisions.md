@@ -13,6 +13,9 @@
 - **A usage limit is the only failure that Chiyo gets over by itself:** it says when it ends, and the
   run was already started by the person. Chiyo continues the same session instead of starting
   another: nothing is done twice, and what was done before the limit is not lost.
+- **A start at a set time is skipped, never made up for:** the person expects agents at that hour and not
+  when the computer wakes up. The day is saved with the run, before any agent starts, so that another
+  Chiyo, a restart or a new time cannot start it again.
 - **Nobody waits for a belt that closes a loop:** if loops counted, two builders whose reviewer sends
   work back to both would wait for each other and work one after the other.
 - **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.

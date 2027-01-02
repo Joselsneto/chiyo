@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EMPTY_RECORD, type FactoryRecord, type Run, type Step } from "./domain/factory";
 import { drawn } from "./domain/factory-drawing";
+import { withDaily } from "./domain/daily";
 import { newRun } from "./domain/factory-run";
 import type { FactoryControl } from "./domain/factory-control";
 import type { ProjectBoard } from "./domain/types";
@@ -24,6 +25,7 @@ const run = vi.fn<FactoryControl["run"]>();
 const stop = vi.fn<FactoryControl["stop"]>();
 const decide = vi.fn<FactoryControl["decide"]>();
 const talk = vi.fn<FactoryControl["talk"]>();
+const setDaily = vi.fn<FactoryControl["setDaily"]>();
 
 function Page({ error }: { error: string | null }) {
   const [shown, setShown] = useState(record);
@@ -40,7 +42,7 @@ function Page({ error }: { error: string | null }) {
   return (
     <FactoryPage
       board={board}
-      control={{ record: shown, error, save, run, stop, decide, talk }}
+      control={{ record: shown, error, save, run, stop, decide, talk, setDaily }}
       live={null}
       now={Date.now()}
       agentId={null}
@@ -132,7 +134,7 @@ async function drag(element: HTMLElement, from: [number, number], to: [number, n
 beforeEach(() => {
   path = `/game-${tests++}`;
   save.mockImplementation(async (factory) => update({ ...record, factory }));
-  for (const action of [run, stop, decide, talk]) action.mockResolvedValue();
+  for (const action of [run, stop, decide, talk, setDaily]) action.mockResolvedValue();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -523,4 +525,73 @@ it("says until when a usage limit holds the run, and still lets the person decid
   expect(panel.textContent).toContain(error);
   await click(button("Try again"));
   expect(decide).toHaveBeenCalledWith("s1", { kind: "retry" });
+});
+
+const every = () => document.querySelector(".daily")!;
+const EVERY = { task: "Look for upkeep", time: "08:30", on: true };
+const dailyTask = () => every().querySelector<HTMLTextAreaElement>("textarea")!;
+
+it("starts every day what the person writes, and says when that is and what it needs", async () => {
+  setDaily.mockImplementation(async (daily) => update(withDaily(record, daily, Date.now())));
+  await open(withLine());
+  expect(every().querySelector("summary")!.textContent).toBe("Start every day at a set time Off");
+  expect(every().textContent).toContain("Chiyo has to be open");
+  expect(button("Turn on").disabled).toBe(true);
+  await fill(dailyTask(), "Look for upkeep");
+  await fill(every().querySelector("input")!, "08:30");
+  await click(button("Turn on"));
+  expect(setDaily.mock.lastCall).toEqual([EVERY]);
+  expect(every().querySelector("summary")!.textContent).toMatch(
+    /^Every day at 08:30 Next start: .*08:30, if Chiyo is open$/,
+  );
+  expect(document.activeElement).toBe(dailyTask());
+  expect(button("Save").disabled).toBe(true);
+
+  await click(button("Turn off"));
+  expect(record.daily).toMatchObject({ ...EVERY, on: false });
+  expect(document.activeElement).toBe(dailyTask());
+  expect(dailyTask().value).toBe("Look for upkeep");
+});
+
+it("says why it cannot start by itself, before turning it on and after a change", async () => {
+  await open(withLine({ factory: drawn("A>B B>A") }));
+  await fill(dailyTask(), "Look for upkeep");
+  expect(every().textContent).toContain("Every agent is in a loop");
+  expect(button("Turn on").disabled).toBe(true);
+  await act(async () => update({ ...withDaily(withLine(), EVERY, Date.now()), factory: EMPTY_RECORD.factory }));
+  expect(every().querySelector("[data-status=problem]")!.textContent).toBe(
+    "It cannot start. Add an agent first.",
+  );
+});
+
+it("starts by itself only a factory that was saved, and can be turned off without that", async () => {
+  await open(withDaily(withLine(), EVERY, Date.now()));
+  save.mockRejectedValue("The disk is full");
+  await press(machine("Planner"), "ArrowDown");
+  await fill(dailyTask(), "Another");
+  await click(button("Save"));
+  expect(every().querySelector("[role=alert]")!.textContent).toBe("The disk is full");
+  expect(setDaily).not.toHaveBeenCalled();
+  await click(button("Turn off"));
+  expect(setDaily.mock.lastCall![0]).toMatchObject({ ...EVERY, on: false });
+});
+
+it("keeps what was written and says why when it could not be turned on", async () => {
+  await open(withLine());
+  setDaily.mockRejectedValue("The disk is full");
+  await fill(dailyTask(), "Look for upkeep");
+  await click(button("Turn on"));
+  expect(every().querySelector("[role=alert]")!.textContent).toBe("The disk is full");
+  expect(dailyTask().value).toBe("Look for upkeep");
+});
+
+it("says what started by itself, and what did not", async () => {
+  const byItself = running({ agentId: "Planner", state: "working" });
+  await open({ ...byItself, runs: [{ ...byItself.runs[0]!, byItself: true }] });
+  expect(every().textContent).toMatch(/Started by itself \(.+\): Create level$/);
+  expect(document.querySelector("[aria-labelledby=log-title]")!.textContent).toContain("Started by itself");
+  const { daily } = withDaily(withLine(), EVERY, Date.now());
+  const missed = { at: Date.now(), why: "The last task was still going on." };
+  await act(async () => update(withLine({ daily: { ...daily!, missed } })));
+  expect(every().textContent).toMatch(/Did not start by itself \(.+\)\. The last task was still going on\.$/);
 });

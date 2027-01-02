@@ -1,4 +1,5 @@
 import { sessionOf, type Run, type Step } from "./domain/factory";
+import { startedByItself } from "./domain/daily";
 import { timeAgo } from "./domain/time";
 import type { Session } from "./domain/types";
 import { Markdown } from "./Markdown";
@@ -18,11 +19,16 @@ export function RunLog(props: {
   return (
     <>
       <p className="task">{last.task}</p>
+      {last.byItself && <p className="muted">{startedByItself(last, now)}</p>}
       <Steps run={last} sessions={sessions} onOpen={onOpen} />
       {earlier.slice(0, EARLIER_SHOWN).map((run) => (
         <details key={run.id} className="earlier">
           <summary>
-            {run.task} <span className="muted">{timeAgo(run.startedAt, now)}</span>
+            {run.task}{" "}
+            <span className="muted">
+              {timeAgo(run.startedAt, now)}
+              {run.byItself && ", by itself"}
+            </span>
           </summary>
           <Steps run={run} sessions={sessions} onOpen={onOpen} />
         </details>

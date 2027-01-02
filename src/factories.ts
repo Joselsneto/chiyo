@@ -1,4 +1,5 @@
 import { backend } from "./backend";
+import { whatIsDue, withDaily } from "./domain/daily";
 import {
   activeRun,
   EMPTY_RECORD,
@@ -172,6 +173,22 @@ export function keepFactories() {
     }
   };
 
+  /**
+   * Starts the task of every day if its time came. Called at each refresh. A refresh can be slow, or
+   * go on hours later when the computer wakes up, so what counts is the time right before saving.
+   * `sessions` is null when it is not known what they do, and then the last task may have ended.
+   */
+  const startDaily = async (path: string, sessions: Session[] | null) => {
+    const { record } = keptOf(path);
+    if (!record.daily?.on || (!sessions && activeRun(record))) return;
+    await change(path, (latest) => {
+      const due = whatIsDue(latest, Date.now());
+      if (!due) return latest;
+      const next = { ...latest, daily: due.daily };
+      return due.starts ? withNewRun(next, path, due.daily.task, undefined, true) : next;
+    }).catch((cause) => show(path, { error: messageOf(cause) }));
+  };
+
   /** The person may have answered the agent a moment ago. Only what they saw moves on. */
   const checkAsSeen = async (path: string, run: Run, step: Step) => {
     const now = Date.now();
@@ -201,9 +218,7 @@ export function keepFactories() {
         change(path, (latest) => {
           if (activeRun(latest)) throw "A task is already going through this factory.";
           if (!task.trim()) throw "Write the task first.";
-          const id = crypto.randomUUID();
-          const run = newRun({ id, path }, task.trim(), latest.factory, startAt, Date.now());
-          return { ...latest, runs: [run, ...latest.runs].slice(0, MAX_RUNS) };
+          return withNewRun(latest, path, task.trim(), startAt);
         }),
       async stop() {
         const atWork: AtWork[] = [];
@@ -242,12 +257,14 @@ export function keepFactories() {
           chats: { ...latest.chats, [agentId]: sessionId },
         }));
       },
+      setDaily: (daily) => change(path, (latest) => withDaily(latest, daily, Date.now())),
     };
   };
 
   return {
     load,
     move,
+    startDaily,
     control,
     all: () => all,
     subscribe(listener: () => void) {
@@ -264,6 +281,19 @@ export function sessionsOf({ runs, chats }: FactoryRecord): string[] {
 }
 
 const isStarting = ({ state }: Step) => state === "starting";
+
+function withNewRun(
+  record: FactoryRecord,
+  path: string,
+  task: string,
+  startAt?: string,
+  byItself?: true,
+): FactoryRecord {
+  const id = crypto.randomUUID();
+  const run = newRun({ id, path }, task, record.factory, startAt, Date.now());
+  const begun = byItself ? { ...run, byItself } : run;
+  return { ...record, runs: [begun, ...record.runs].slice(0, MAX_RUNS) };
+}
 
 /** The same record if the run did not change, so that nothing is saved. */
 function withRun(record: FactoryRecord, id: string, next: (run: Run) => Run): FactoryRecord {

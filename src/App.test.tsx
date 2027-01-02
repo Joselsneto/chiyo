@@ -130,3 +130,12 @@ it("does not put a comma after the period of an agent's error", () => {
     expect.stringMatching(/^Could not finish: The API is overloaded, \d+ min ago$/),
   );
 });
+
+it("says on a project's card what started by itself, and what did not", async () => {
+  expect(card("lighthouse-puzzle").textContent).toMatch(
+    /Did not start by itself \(.+\)\. The last task was still going on\./,
+  );
+  expect(card("plant-catalog").textContent).not.toContain("by itself");
+  await act(() => vi.advanceTimersByTimeAsync(95_000));
+  expect(card("plant-catalog").textContent).toMatch(/Started by itself \(.+\): Look for small upkeep/);
+});
