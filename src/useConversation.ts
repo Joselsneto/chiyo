@@ -3,11 +3,14 @@ import { backend } from "./backend";
 import { join } from "./domain/conversation";
 import type { Session, Stretch } from "./domain/types";
 
+const RETRY_MS = 5_000;
+
 /** The end of a session's conversation, kept up to date while it is on the screen. */
 export function useConversation({ transcript, lastActivity }: Session) {
   const { format, file } = transcript;
   const [stretch, setStretch] = useState<Stretch | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Failed reads since the last one that got to the end of the conversation. */
+  const [failures, setFailures] = useState(0);
   const latest = useRef<Stretch | null>(null);
   const queue = useRef(Promise.resolve());
 
@@ -22,9 +25,10 @@ export function useConversation({ transcript, lastActivity }: Session) {
           const next = await backend.conversation({ format, file }, range ?? {});
           latest.current = join(shown, next);
           setStretch(latest.current);
-          setFailed(false);
+          // Earlier messages do not make up for new ones that could not be read.
+          if (part === "new") setFailures(0);
         } catch {
-          setFailed(true);
+          setFailures((count) => count + 1);
         }
       });
     },
@@ -34,5 +38,13 @@ export function useConversation({ transcript, lastActivity }: Session) {
   // The board already notices when a session is written to.
   useEffect(() => read("new"), [read, lastActivity]);
 
-  return { stretch, failed, readEarlier: () => read("earlier") };
+  // A stopped session may never be written to again. Each failure waits for its own retry, so a slow
+  // read does not pile them up.
+  useEffect(() => {
+    if (failures === 0) return;
+    const timer = setTimeout(() => read("new"), RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [read, failures]);
+
+  return { stretch, failed: failures > 0, readEarlier: () => read("earlier") };
 }
