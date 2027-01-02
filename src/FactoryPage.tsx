@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { AgentPanel } from "./AgentPanel";
 import { backend } from "./backend";
 import { activeRun, sessionOf } from "./domain/factory";
+import { DailyStart } from "./DailyStart";
 import type { FactoryControl } from "./domain/factory-control";
 import type { Item, ProjectBoard, Session } from "./domain/types";
 import { addAgent, connect, placeAgent, removeAgent, startLine } from "./factoryEdits";
@@ -136,6 +137,19 @@ export function FactoryPage(props: {
           onSelect={(id) => {
             setSelected(id);
             focus(".panel");
+          }}
+        />
+      )}
+
+      {/* With an error and no agents the factory was not read, and it may have a schedule. */}
+      {(editor.factory.agents.length > 0 || !control.error) && (
+        <DailyStart
+          {...{ record, now }}
+          factory={editor.factory}
+          onSet={async (daily) => {
+            // Turning it off must not depend on anything else.
+            if (daily.on) await editor.save();
+            await control.setDaily(daily);
           }}
         />
       )}

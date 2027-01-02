@@ -1,4 +1,4 @@
-import type { Decision, Factory, FactoryRecord } from "./factory";
+import type { Daily, Decision, Factory, FactoryRecord } from "./factory";
 
 /** What the screen can do with one project's factory. Each one throws the reason in plain language. */
 export interface FactoryControl {
@@ -17,4 +17,6 @@ export interface FactoryControl {
   decide(stepId: string, decision: Decision): Promise<void>;
   /** Talks to one agent alone, outside any run. The new session's id goes to `record.chats`. */
   talk(agentId: string, prompt: string): Promise<void>;
+  /** The task that starts by itself every day, or not. */
+  setDaily(daily: Pick<Daily, "task" | "time" | "on">): Promise<void>;
 }

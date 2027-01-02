@@ -89,8 +89,8 @@ Chiyo itself never changes a project's files or a session's.
 Each project can have its own agents, connected by belts. You give the factory a task, each agent does
 its part, and its result goes to the next one.
 
-- **The run starts with your click, and the belts you drew send the other prompts.** Each agent is a
-  normal Claude Code session, with the permissions you already set, and you can open and answer it.
+- **The run starts with your click, or at the time you set, and the belts you drew send the other
+  prompts.** Each agent is a normal Claude Code session, with the permissions you already set, and you can open and answer it.
 - A belt can always carry, or only for one outcome, such as `approved` or `changes`. The agent is asked
   to say which. If it does not, you choose.
 - An agent with several results on the way waits for all of them. Branches work at the same time.
@@ -124,6 +124,13 @@ stops on the machine that has it.
   takes you to it: look at a result, choose where it goes, or try again. To have something changed
   first, answer in its conversation.
 - At the end, **See the result** opens what left the factory, and Chiyo says which branch has the work.
+- **Start every day at a set time**, above the floor, gives the factory the same task every day without a
+  click, until you turn it off.
+  - It goes by the computer's clock, and never starts twice on the same day, even if you change the time.
+  - Chiyo has to be open, with the project on the board, and the computer awake. More than 2 minutes late,
+    it does not start. The same if the last task did not end, or waits for you or for a usage limit.
+  - For a day, the project's card says what started by itself, or why it did not.
+  - To look before anything changes, have the first agent show you its result before it moves on.
 - **What was done** shows the tokens that each agent spent until its result, and the whole run. It counts
   what they, and the agents they called, read for the first time and wrote. At each step they also read
   the conversation again from a cache. That is many times more and is left out. Chiyo only shows what

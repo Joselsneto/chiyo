@@ -90,6 +90,22 @@ export interface Run {
   stopped: boolean;
   /** How many steps it can take, once the person let it go on beyond the usual. */
   ceiling?: number;
+  /** Nobody clicked: the time of its `Daily` came. */
+  byItself?: true;
+}
+
+/** A task that starts by itself every day, while Chiyo is open. */
+export interface Daily {
+  task: string;
+  /** By the local clock, wherever the computer is. As in "08:30". */
+  time: string;
+  on: boolean;
+  /** What was due until then is settled: it started, it was missed, or this was not on yet. */
+  since: number;
+  /** The days it started on, most recent first. It never starts twice on the same one. */
+  startedOn: string[];
+  /** When it should have started the last time, and why it did not. Null if it did. */
+  missed: { at: number; why: string } | null;
 }
 
 /** Everything Chiyo keeps about a project's factory. */
@@ -101,6 +117,8 @@ export interface FactoryRecord {
   runs: Run[];
   /** The last session the person started with each agent outside a run, by the agent's id. */
   chats: Record<string, string>;
+  /** Not there until the person sets one. A Chiyo that does not know it yet leaves it as it is. */
+  daily?: Daily;
 }
 
 /**
@@ -226,15 +244,23 @@ export function sessionOf({ sessionId }: Pick<Step, "sessionId">, sessions: Sess
 /** Throws if what was stored is not a record. An empty one in its place would erase it. */
 export function parseFactory(stored: unknown): FactoryRecord {
   if (stored === null) return EMPTY_RECORD;
-  const { version, factory, runs, chats } = stored as Partial<FactoryRecord>;
+  const { version, factory, runs, chats, daily } = stored as Partial<FactoryRecord>;
   const isFactory = (one: Partial<Factory> | undefined) =>
     Array.isArray(one?.agents) && Array.isArray(one.belts);
   const isRun = (run: Partial<Run> | null) => isFactory(run?.factory) && Array.isArray(run?.steps);
-  if (typeof version !== "number" || !isFactory(factory) || !Array.isArray(runs) || !runs.every(isRun) || !chats) {
+  const isDaily =
+    !daily ||
+    (typeof daily.task === "string" &&
+      isTime(daily.time) &&
+      typeof daily.since === "number" &&
+      Array.isArray(daily.startedOn));
+  if (typeof version !== "number" || !isFactory(factory) || !Array.isArray(runs) || !runs.every(isRun) || !chats || !isDaily) {
     throw "This project's factory was saved in a way Chiyo does not understand.";
   }
   return stored as FactoryRecord;
 }
+
+export const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
 
 /** Until when a usage limit holds the run. Null if none does. */
 export function pausedUntil(run: Run): number | null {

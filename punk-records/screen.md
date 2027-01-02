@@ -8,3 +8,5 @@
   pointer later without any button pressed. happy-dom does not show this, only a real mouse does.
 - CSS `zoom` applies twice to an `offset-path` in WebKit, so what moves along it leaves its line. Chrome
   does not do this. Use `transform: scale()`, inside an element with the scaled size.
+- In WebKit, `<input type="time">` stays on the hour: typing `0745` gives 23:00, also in a plain page. Chrome
+  moves on to the minutes. Use a text field and `parseTime`.

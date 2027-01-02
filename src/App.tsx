@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { backend, isDemo } from "./backend";
 import { CopyCommand } from "./CopyCommand";
+import { dailyNews } from "./domain/daily";
 import type { Item, Project, ProjectBoard, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
@@ -179,6 +180,7 @@ export function App() {
                 <ProjectCard
                   key={board.project.path}
                   board={board}
+                  daily={dailyNews(factoryOf(board.project.path).record, now)}
                   live={live}
                   now={now}
                   onOpen={setOpened}
@@ -231,6 +233,8 @@ function whereToAnswer({ action }: Item): string | null {
 
 function ProjectCard(props: {
   board: ProjectBoard;
+  /** What its factory did by itself, or should have done. */
+  daily: string | null;
   live: LiveSessions | null;
   now: number;
   onOpen: (session: Session) => void;
@@ -240,7 +244,7 @@ function ProjectCard(props: {
   onNewSession: () => void;
   onRemove: () => void;
 }) {
-  const { board, live, now, onOpen, onRead, onOpenFactory, onNewSession, onRemove } = props;
+  const { board, daily, live, now, onOpen, onRead, onOpenFactory, onNewSession, onRemove } = props;
   const { project, status, lastActivity, githubNotice } = board;
   const [expanded, setExpanded] = useState(false);
   const historyId = useId();
@@ -273,6 +277,7 @@ function ProjectCard(props: {
           ))}
         </ul>
       )}
+      {daily && <p className="muted">{daily}</p>}
       {githubNotice && <p className="muted">{githubNotice}</p>}
       {expanded && (
         <SessionHistory

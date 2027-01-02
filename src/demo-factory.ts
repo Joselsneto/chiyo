@@ -1,6 +1,7 @@
 import { EMPTY_RECORD, type Agent, type Belt, type FactoryRecord } from "./domain/factory";
 import { promptFor } from "./domain/factory-prompt";
 import { advance, newRun, started } from "./domain/factory-run";
+import { timeOfDay } from "./domain/time";
 import { toTitle } from "./domain/title";
 import type { Message, Session } from "./domain/types";
 
@@ -245,8 +246,21 @@ const LINE_WITH_APPROVAL = {
   agents: LINE.agents.map((agent) => ({ ...agent, needsApproval: agent.name === "Planner" })),
 };
 
+/** Set to start by itself after some minutes, or before, when it was missed. */
+function dailyRecord(task: string, minutes: number, why?: string): FactoryRecord {
+  const now = Date.now();
+  const at = now + minutes * MINUTE;
+  const time = timeOfDay(at, at);
+  const missed = why ? { at, why } : null;
+  const daily = { task, time, on: true, since: now, startedOn: [], missed };
+  return { ...EMPTY_RECORD, factory: LINE, daily };
+}
+
 /** By the project's name. The ones left out have no factory yet. */
 const PLAYED: Record<string, (path: string) => FactoryRecord> = {
+  "plant-catalog": () => dailyRecord("Look for small upkeep, and do one thing", 1.5),
+  "lighthouse-puzzle": () =>
+    dailyRecord("Play a random level, and say what is unclear", -90, "The last task was still going on."),
   "tide-clock": () => ({ ...EMPTY_RECORD, factory: LINE }),
   "receipt-bot": (path) =>
     playedRun(path, "Add a dark theme", LINE, [PLAN, BUILT, CHANGES]),

@@ -13,6 +13,9 @@
 - **A usage limit is the only failure that Chiyo gets over by itself:** it says when it ends, and the
   run was already started by the person. Chiyo continues the same session instead of starting
   another: nothing is done twice, and what was done before the limit is not lost.
+- **A start at a set time is skipped, never made up for:** the person expects agents at that hour and not
+  when the computer wakes up. The day is saved with the run, before any agent starts, so that another
+  Chiyo, a restart or a new time cannot start it again.
 - **What a step spent is read once, from the whole file, when its result is taken:** adding it up at each
   refresh would miss what was written while Chiyo was closed or reading less often. If any part is
   missing nothing is shown, because a smaller number looks right.

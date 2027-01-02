@@ -1,4 +1,5 @@
 import { backend } from "./backend";
+import { whatIsDue, withDaily } from "./domain/daily";
 import {
   activeRun,
   EMPTY_RECORD,
@@ -179,12 +180,30 @@ export function keepFactories() {
     }
   };
 
-  /** One at each refresh, which is soon enough. Also after the run ended, if Chiyo was closed. */
+  /**
+   * Starts the task of every day if its time came. Called at each refresh. A refresh can be slow, or
+   * go on hours later when the computer wakes up, so what counts is the time right before saving.
+   * `sessions` is null when it is not known what they do, and then the last task may have ended.
+   */
+  const startDaily = async (path: string, sessions: Session[] | null) => {
+    const { record } = keptOf(path);
+    if (!record.daily?.on || (!sessions && activeRun(record))) return;
+    await change(path, (latest) => {
+      const due = whatIsDue(latest, Date.now());
+      if (!due) return latest;
+      const next = { ...latest, daily: due.daily };
+      return due.starts ? withNewRun(next, path, due.daily.task, undefined, true) : next;
+    }).catch((cause) => show(path, { error: messageOf(cause) }));
+  };
+
+  /**
+   * One at each refresh, which is soon enough. Also after the run ended, if Chiyo was closed, or if
+   * the next one started by itself right after it.
+   */
   const releaseNext = (path: string, sessions: Session[]) => {
-    const [run] = keptOf(path).record.runs;
-    const step =
-      run &&
-      handedOver(run).find((one) => !released.has(one.id) && sessionOf(one, sessions)?.isIdle);
+    const step = keptOf(path)
+      .record.runs.flatMap(handedOver)
+      .find((one) => !released.has(one.id) && sessionOf(one, sessions)?.isIdle);
     if (step) void release(path, step);
   };
 
@@ -230,9 +249,7 @@ export function keepFactories() {
         change(path, (latest) => {
           if (activeRun(latest)) throw "A task is already going through this factory.";
           if (!task.trim()) throw "Write the task first.";
-          const id = crypto.randomUUID();
-          const run = newRun({ id, path }, task.trim(), latest.factory, startAt, Date.now());
-          return { ...latest, runs: [run, ...latest.runs].slice(0, MAX_RUNS) };
+          return withNewRun(latest, path, task.trim(), startAt);
         }),
       async stop() {
         const atWork: AtWork[] = [];
@@ -271,12 +288,14 @@ export function keepFactories() {
           chats: { ...latest.chats, [agentId]: sessionId },
         }));
       },
+      setDaily: (daily) => change(path, (latest) => withDaily(latest, daily, Date.now())),
     };
   };
 
   return {
     load,
     move,
+    startDaily,
     control,
     all: () => all,
     subscribe(listener: () => void) {
@@ -293,6 +312,19 @@ export function sessionsOf({ runs, chats }: FactoryRecord): string[] {
 }
 
 const isStarting = ({ state }: Step) => state === "starting";
+
+function withNewRun(
+  record: FactoryRecord,
+  path: string,
+  task: string,
+  startAt?: string,
+  byItself?: true,
+): FactoryRecord {
+  const id = crypto.randomUUID();
+  const run = newRun({ id, path }, task, record.factory, startAt, Date.now());
+  const begun = byItself ? { ...run, byItself } : run;
+  return { ...record, runs: [begun, ...record.runs].slice(0, MAX_RUNS) };
+}
 
 /** The same record if the run did not change, so that nothing is saved. */
 function withRun(record: FactoryRecord, id: string, next: (run: Run) => Run): FactoryRecord {

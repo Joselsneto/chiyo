@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { backend } from "./backend";
 import { activeRun, EMPTY_RECORD, type Agent, type FactoryRecord } from "./domain/factory";
 import { drawn } from "./domain/factory-drawing";
@@ -456,6 +456,135 @@ it("stopping a paused run ends the agent that waits for the limit", async () => 
   expect(stop).toHaveBeenCalledExactlyOnceWith("s1-whole");
 });
 
+const DAILY = { task: "Look for upkeep", time: "08:30", on: true };
+const started = () => log.filter((entry) => entry.startsWith("start"));
+
+/** A project set to start by itself, and the clock right before its time. */
+async function daily(drawing = "A>B") {
+  // Only the clock, because what the computer answers still takes its time.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 2, 7) });
+  disk[PATH] = withFactory(drawing);
+  const factory = await open();
+  await factory.control().setDaily(DAILY);
+  const at = (hours: number, minutes: number, seconds = 0) =>
+    vi.setSystemTime(new Date(2027, 0, 2, hours, minutes, seconds));
+  at(8, 29, 59);
+  await factory.startDaily(PATH, []);
+  expect(start).not.toHaveBeenCalled();
+  return { factory, at };
+}
+
+afterEach(() => void vi.useRealTimers());
+
+it("starts by itself at the set time, once, with refreshes at the same time", async () => {
+  const { factory, at } = await daily();
+  at(8, 30, 2);
+  await Promise.all([factory.startDaily(PATH, []), factory.startDaily(PATH, [])]);
+  await flush();
+  await factory.startDaily(PATH, []);
+  expect(log.slice(-3)).toEqual(["saved A starting", "start A", "saved A working"]);
+  expect(started()).toHaveLength(1);
+  expect(start.mock.lastCall![1]).toContain("Look for upkeep");
+  expect(disk[PATH]!.runs).toMatchObject([{ task: "Look for upkeep", byItself: true }]);
+});
+
+it("two Chiyos open start it once, and so does one that is opened again in the same minute", async () => {
+  const { factory, at } = await daily();
+  const other = await open();
+  at(8, 30, 2);
+  await Promise.all([factory.startDaily(PATH, []), other.startDaily(PATH, [])]);
+  await flush();
+  const again = await open();
+  await again.control().stop();
+  await again.startDaily(PATH, []);
+  await flush();
+  expect(started()).toEqual(["start A"]);
+  expect(disk[PATH]!.runs).toHaveLength(1);
+});
+
+it("does not start when the computer wakes up in the middle of a refresh", async () => {
+  const { factory, at } = await daily();
+  at(8, 30, 2);
+  // Something else is being saved when it goes to sleep.
+  const answer = pending<boolean>();
+  save.mockReturnValueOnce(answer.promise);
+  const saving = factory.control().save(drawn("A>B B>C"));
+  const refresh = factory.startDaily(PATH, []);
+  at(11, 0);
+  disk[PATH] = { ...disk[PATH]!, version: disk[PATH]!.version + 1 };
+  answer.resolve(true);
+  await Promise.all([saving, refresh]);
+  await flush();
+  expect(start).not.toHaveBeenCalled();
+  expect(disk[PATH]!.daily!.missed!.why).toContain("probably closed");
+});
+
+it("sends nothing if another Chiyo turned it off a moment before", async () => {
+  const { factory, at } = await daily();
+  await (await open()).control().setDaily({ ...DAILY, on: false });
+  at(8, 30, 2);
+  await factory.startDaily(PATH, []);
+  await flush();
+  expect(start).not.toHaveBeenCalled();
+});
+
+it("sends nothing when it could not save, and tries again while it is not late", async () => {
+  const { factory, at } = await daily();
+  at(8, 30, 2);
+  save.mockRejectedValueOnce("The disk is full");
+  await factory.startDaily(PATH, []);
+  await flush();
+  expect(start).not.toHaveBeenCalled();
+  expect(factory.control().error).toBe("The disk is full");
+  await factory.startDaily(PATH, []);
+  await flush();
+  expect(started()).toEqual(["start A"]);
+});
+
+it("waits to know whether the last task ended before it says that it did not start", async () => {
+  const { factory, at } = await daily("A>dock");
+  await factory.control().run("Earlier");
+  await flush();
+  at(8, 30, 2);
+  await factory.startDaily(PATH, null);
+  expect(disk[PATH]!.daily!.missed).toBeNull();
+  await factory.see(session("s1", "finished", 0));
+  await factory.startDaily(PATH, [session("s1", "finished", 0)]);
+  await flush();
+  expect(started()).toHaveLength(2);
+});
+
+it("does not wait for that when nothing was going on", async () => {
+  const { factory, at } = await daily();
+  at(8, 30, 2);
+  await factory.startDaily(PATH, null);
+  await flush();
+  expect(started()).toEqual(["start A"]);
+});
+
+it("a start that failed waits for the person, and is not tried again", async () => {
+  const { factory, at } = await daily();
+  at(8, 30, 2);
+  start.mockRejectedValueOnce("Workspace not trusted.");
+  await factory.startDaily(PATH, []);
+  await flush();
+  await factory.startDaily(PATH, []);
+  await flush();
+  expect(start).toHaveBeenCalledOnce();
+  expect(disk[PATH]!.runs[0]!.steps).toMatchObject([{ state: "failed", error: "Workspace not trusted." }]);
+});
+
+it("keeps the schedule when the factory is saved at the same time", async () => {
+  const { factory } = await daily();
+  const edited = drawn("A>B B>C");
+  const other = await open();
+  await Promise.all([
+    factory.control().save(edited),
+    other.control().setDaily({ ...DAILY, time: "09:15" }),
+  ]);
+  expect(disk[PATH]).toMatchObject({ factory: edited, daily: { time: "09:15", on: true } });
+});
+
 it("reads what a step spent once, when it takes its result", async () => {
   tokens.mockResolvedValueOnce(84_000);
   const factory = await open();
@@ -630,6 +759,46 @@ it("at the ceiling, an agent stays until the next one starts with its result", a
   expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
   // The one that was stopped still counts.
   expect(disk[PATH]!.runs[0]!.ceiling).toBe(21);
+});
+
+it("a daily run gives back what the one before it left, and keeps the last one of that", async () => {
+  const { factory, at } = await daily("A>C B>C");
+  const refresh = async (...seen: Session[]) => {
+    sessions.mockResolvedValue(seen);
+    await factory.see(...seen);
+    await factory.startDaily(PATH, seen);
+    await flush();
+  };
+  await factory.control().run("Earlier");
+  await flush();
+  await refresh(idle("s1", 0), idle("s2", 0));
+  at(8, 30, 2);
+  const left = [idle("s1", 62_000), idle("s2", 62_000), idle("s3", 0)];
+  // The first one is stopped here, in the same refresh that starts the daily run.
+  await refresh(...left);
+  expect(disk[PATH]!.runs).toMatchObject([{ byItself: true }, { task: "Earlier" }]);
+  for (let times = 0; times < 3; times++) await refresh(...left);
+  expect(stop.mock.calls.flat()).toEqual(["s1-whole", "s2-whole"]);
+});
+
+it("a daily run says what it spent, asks at 20 steps, and then the next day it does not start", async () => {
+  const { factory } = await daily([..."ABCDEFGHIJKLMNOPQRSTU"].map((name) => `${name}>dock`).join(" "));
+  tokens.mockResolvedValue(84_000);
+  vi.setSystemTime(new Date(2027, 0, 2, 8, 30, 2));
+  await factory.startDaily(PATH, []);
+  await flush();
+  expect(start).toHaveBeenCalledTimes(20);
+  await factory.see(session("s1", "finished", -1000));
+  const [run] = disk[PATH]!.runs;
+  expect(run).toMatchObject({ byItself: true, endedAt: null });
+  expect(run!.steps[0]).toMatchObject({ state: "done", tokens: 84_000 });
+  expect(run!.steps[20]).toMatchObject({ state: "failed", atCeiling: true });
+
+  vi.setSystemTime(new Date(2027, 0, 3, 8, 30, 2));
+  await factory.startDaily(PATH, []);
+  await flush();
+  expect(start).toHaveBeenCalledTimes(20);
+  expect(disk[PATH]!.daily!.missed!.why).toBe("The last task was waiting for you.");
 });
 
 it("the run goes on when what a step spent takes too long, and a late answer changes nothing", async () => {

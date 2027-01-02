@@ -715,6 +715,39 @@ main:has(.factory) {
   -webkit-line-clamp: 3;
 }
 
+.daily {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+
+.daily [data-status] {
+  color: var(--tone);
+}
+
+.daily form {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+  margin-top: 10px;
+}
+
+.daily form > *,
+.daily .actions {
+  margin: 0;
+}
+
+.daily textarea {
+  margin-top: 4px;
+}
+
+.daily .choices input {
+  width: 72px;
+  padding: 6px 8px;
+  color: var(--text);
+}
+
 .workshop {
   display: flex;
   margin-top: 20px;

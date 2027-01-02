@@ -86,3 +86,16 @@ it("goes on after a usage limit without calling the person", async () => {
   const bodies = notify.mock.calls.filter(([{ title }]) => title === "bike-routes").map(([{ body }]) => body);
   expect(bodies.filter((body) => body.includes("needs your answer"))).toEqual([]);
 });
+
+it("starts a factory by itself at its time, and tells it like any other run", async () => {
+  const at = new Date(Date.now() + 120_000);
+  const time = [at.getHours(), at.getMinutes()].map((part) => `${part}`.padStart(2, "0")).join(":");
+  await act(() => boards.factoryOf(PATH).setDaily({ task: "Look for upkeep", time, on: true }));
+  await wait(50_000);
+  expect(start).not.toHaveBeenCalled();
+  await wait(75_000);
+  expect(boards.factoryOf(PATH).record.runs[0]).toMatchObject({ byItself: true });
+  expect(itemsOf(PATH)).toContainEqual(expect.stringContaining(": Look for upkeep."));
+  await wait(180_000);
+  expect(notify.mock.calls.filter(([{ title }]) => title === "tide-clock")).toHaveLength(1);
+});
