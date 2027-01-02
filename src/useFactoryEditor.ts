@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { FactoryControl } from "./domain/factory-control";
-import type { Agent, Factory } from "./domain/factory";
-import { removeAgent } from "./factoryEdits";
+import type { Factory } from "./domain/factory";
+
+interface Undo {
+  /** What was done, in plain language. */
+  what: string;
+  /** What gets the focus after undoing it. */
+  focus: string;
+}
 
 /** Kept after leaving the page, so that a change that could not be saved is not lost. */
 const unsaved = new Map<string, Factory>();
@@ -10,7 +16,7 @@ const unsaved = new Map<string, Factory>();
 export function useFactoryEditor(path: string, control: FactoryControl) {
   const [edited, setEdited] = useState<Factory | null>(unsaved.get(path) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<{ agent: Agent; factory: Factory } | null>(null);
+  const [undo, setUndo] = useState<(Undo & { factory: Factory }) | null>(null);
   const latest = useRef(control);
   latest.current = control;
   const queue = useRef(Promise.resolve());
@@ -40,20 +46,15 @@ export function useFactoryEditor(path: string, control: FactoryControl) {
   // What could not be saved before leaving the page is tried again, and if it fails, said again.
   useEffect(() => void save().catch(() => {}), []);
 
-  const edit = (next: Factory) => {
+  /** With `back`, the person can undo it until the next change or run. */
+  const edit = (next: Factory, back?: Undo) => {
     if (next === factory) return;
-    setRemoved(null);
+    setUndo(back ? { ...back, factory } : null);
     setEdited(next);
     unsaved.set(path, next);
     // The reason is already on the screen.
     save().catch(() => {});
   };
 
-  /** The person can take it back until the next change. */
-  const remove = (agent: Agent) => {
-    edit(removeAgent(factory, agent.id));
-    setRemoved({ agent, factory });
-  };
-
-  return { factory, edit, remove, removed, save, error };
+  return { factory, edit, undo, forgetUndo: () => setUndo(null), save, error };
 }

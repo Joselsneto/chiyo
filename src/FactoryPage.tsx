@@ -4,7 +4,7 @@ import { backend } from "./backend";
 import { activeRun, sessionOf } from "./domain/factory";
 import type { FactoryControl } from "./domain/factory-control";
 import type { Item, ProjectBoard, Session } from "./domain/types";
-import { addAgent, connect, placeAgent, startLine } from "./factoryEdits";
+import { addAgent, connect, placeAgent, removeAgent, startLine } from "./factoryEdits";
 import { Floor, type FloorEditing } from "./Floor";
 import { machineState } from "./machineState";
 import type { LiveSessions } from "./providers";
@@ -34,7 +34,7 @@ export function FactoryPage(props: {
   const [selected, setSelected] = useState(agentId);
   const [wantsToEdit, setWantsToEdit] = useState(false);
   const editor = useFactoryEditor(project.path, control);
-  const { removed } = editor;
+  const { undo } = editor;
   // The sessions of an earlier run may no longer be on the board.
   const [older, setOlder] = useState<Session[]>([]);
   const sessions = [...board.sessions, ...older];
@@ -49,7 +49,7 @@ export function FactoryPage(props: {
   /** What gets the focus may only be there after the screen updates. */
   const focus = (selector: string) =>
     setTimeout(() => page.current?.querySelector<HTMLElement>(selector)?.focus());
-  const focusAgent = (id: string) => focus(`[data-agent="${id}"] .body`);
+  const bodyOf = (id: string) => `[data-agent="${id}"] .body`;
 
   const add = (after: string | null) => {
     const { factory: next, id } = addAgent(factory, after);
@@ -104,14 +104,14 @@ export function FactoryPage(props: {
           </button>
         </div>
       )}
-      {removed && isEditing && (
+      {undo && isEditing && (
         <div className="notice offer undo" role="status">
-          <p className="muted">Removed {removed.agent.name}.</p>
+          <p className="muted">{undo.what}</p>
           <button
             type="button"
             onClick={() => {
-              editor.edit(removed.factory);
-              focusAgent(removed.agent.id);
+              editor.edit(undo.factory);
+              focus(undo.focus);
             }}
           >
             Undo
@@ -126,6 +126,7 @@ export function FactoryPage(props: {
           onRun={async (task, startAt) => {
             await editor.save();
             await control.run(task, startAt);
+            editor.forgetUndo();
             focus(".run button");
           }}
           onStop={async () => {
@@ -153,7 +154,10 @@ export function FactoryPage(props: {
               <EmptyFloor
                 onAdd={() => add(null)}
                 onStart={(line) => {
-                  editor.edit(startLine(line));
+                  editor.edit(startLine(line), {
+                    what: `Added "${line.name}".`,
+                    focus: `.nothing li:nth-child(${READY_LINES.indexOf(line) + 1}) button`,
+                  });
                   focus(".run textarea");
                 }}
               />
@@ -204,13 +208,16 @@ export function FactoryPage(props: {
             }}
             onEdit={isEditing ? editor.edit : null}
             onRemove={() => {
-              editor.remove(agent);
+              editor.edit(removeAgent(factory, agent.id), {
+                what: `Removed ${agent.name}.`,
+                focus: bodyOf(agent.id),
+              });
               setSelected(null);
               focus(".undo button");
             }}
             onClose={() => {
               setSelected(null);
-              focusAgent(agent.id);
+              focus(bodyOf(agent.id));
             }}
           />
         )}

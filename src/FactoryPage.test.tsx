@@ -156,6 +156,31 @@ it("goes from nothing to a running line with one click and a task", async () => 
   expect(run.mock.calls).toEqual([["Create level", undefined]]);
 });
 
+it("goes back from the wrong line with one click, until something else is done", async () => {
+  await open(EMPTY_RECORD);
+  await click(line("Fix a bug"));
+  expect(names()).toEqual(["Reproducer", "Fixer", "Checker"]);
+  expect(document.querySelector(".undo")!.textContent).toBe('Added "Fix a bug".Undo');
+  // Not in the way from the task to Run.
+  const undo = button("Undo").compareDocumentPosition(task());
+  expect(undo & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await click(button("Undo"));
+  expect(saved().agents).toEqual([]);
+  expect(document.activeElement).toBe(line("Fix a bug"));
+
+  await click(line("Build and review"));
+  await press(machine("Planner"), "ArrowDown");
+  expect(document.querySelector(".undo")).toBeNull();
+});
+
+it("does not offer to undo a line that already ran", async () => {
+  await open(EMPTY_RECORD);
+  await click(line("Build and review"));
+  await fill(task(), "Create level");
+  await click(button("Run"));
+  expect(document.querySelector(".undo")).toBeNull();
+});
+
 it("keeps the task and says why when it does not run", async () => {
   await open(withLine());
   run.mockRejectedValue("Workspace not trusted.");
