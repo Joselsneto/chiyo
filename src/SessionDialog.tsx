@@ -4,7 +4,7 @@ import { Conversation } from "./Conversation";
 import { CopyCommand } from "./CopyCommand";
 import { timeAgo } from "./domain/time";
 import type { NoReply, Session } from "./domain/types";
-import { PromptForm, stayOpenWhile, usePrompt } from "./PromptForm";
+import { PromptForm, useStayOpenWhile, usePrompt } from "./PromptForm";
 import { STATE_LABEL } from "./SessionHistory";
 import { useConversation } from "./useConversation";
 
@@ -89,7 +89,7 @@ export function SessionDialog(props: {
       className="session"
       data-state={state}
       aria-labelledby="session-title"
-      {...stayOpenWhile(prompt.sending)}
+      {...useStayOpenWhile(prompt.sending)}
       onClose={onClose}
     >
       <div className="heading">

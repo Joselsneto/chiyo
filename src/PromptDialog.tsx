@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { backend } from "./backend";
 import type { Chosen } from "./domain/types";
-import { PromptForm, stayOpenWhile, usePrompt } from "./PromptForm";
+import { PromptForm, useStayOpenWhile, usePrompt } from "./PromptForm";
 
 export interface Prompting {
   /** What the draft belongs to. */
@@ -39,7 +39,7 @@ export function PromptDialog(props: {
     <dialog
       ref={dialog}
       aria-labelledby="prompt-title"
-      {...stayOpenWhile(prompt.sending)}
+      {...useStayOpenWhile(prompt.sending)}
       onClose={onClose}
     >
       <h2 id="prompt-title">{title}</h2>
