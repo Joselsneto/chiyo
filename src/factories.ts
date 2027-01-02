@@ -29,6 +29,9 @@ const BLIND_MS = 60_000;
 const BLIND =
   "Chiyo cannot tell what the agents are doing, so this run is waiting. Check that `claude agents --json` works in the terminal.";
 
+/** The largest real session, of 368 MB, took 0.24 s. This is enough even on a slow disk. */
+const TOKENS_MS = 5_000;
+
 /** Older runs are forgotten, to keep the file small. Their sessions stay where they are. */
 const MAX_RUNS = 10;
 
@@ -161,7 +164,7 @@ export function keepFactories() {
       const watched = run.steps.filter(
         (step) => step.sessionId && (step.state === "working" || canDecide(step)),
       );
-      const seen = await Promise.all(watched.map((step) => look(step, sessions)));
+      const seen = await Promise.all(watched.map((step) => lookAtResult(step, sessions)));
       await changeRun(path, run.id, (latest) =>
         advance(
           latest,
@@ -202,7 +205,7 @@ export function keepFactories() {
   const checkAsSeen = async (path: string, run: Run, step: Step) => {
     const now = Date.now();
     const sessions = await sessionsNow(path, step, now);
-    const seen = sessions && (await look(step, sessions));
+    const seen = sessions && (await lookAtResult(step, sessions));
     if (!seen) throw "Could not check if it went back to work. Nothing moved on. Try again in a moment.";
     await changeRun(path, run.id, (latest) => advance(latest, [seen], now));
     const { session, last } = seen;
@@ -310,6 +313,22 @@ async function look(step: Step, sessions: Session[]): Promise<Seen | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Also what it spent, if there is a result to take. That goes through the session's whole files, and
+ * the run goes on all the same without it, or if it takes too long.
+ */
+async function lookAtResult(step: Step, sessions: Session[]): Promise<Seen | null> {
+  const seen = await look(step, sessions);
+  if (!seen?.session || !seen.last?.endsTurn) return seen;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tokens = await Promise.race([
+    backend.tokens(seen.session.transcript).catch(() => null),
+    new Promise<null>((resolve) => (timer = setTimeout(resolve, TOKENS_MS, null))),
+  ]);
+  clearTimeout(timer);
+  return { ...seen, tokens: tokens ?? undefined };
 }
 
 /** With the one of the step among them. Null if it is not known what they are doing. */

@@ -187,6 +187,7 @@ export const demoBackend: Backend = {
       .map((one, index) => ({ ...one, id: `${start + index}` }));
     return { messages, start, end };
   },
+  tokens: async ({ file }) => demoSessions.tokens(file),
   newSessionProvider: "Claude Code",
   newSessionChoices: START_CHOICES,
   loadChosen: () => lastChosen,

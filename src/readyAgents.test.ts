@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoSessions } from "./demo-factory";
 import { outcomesOf, problemIn, reaches, startingAgents } from "./domain/factory";
+import { MAX_STEPS, MAX_TIMES } from "./domain/factory-run";
 import { keepFactories } from "./factories";
 import { startLine } from "./factoryEdits";
 import { READY_AGENTS, READY_LINES } from "./readyAgents";
@@ -54,4 +55,8 @@ describe.each(READY_LINES)("the line $name", (line) => {
       expect(outcomesOf(factory, id)).toEqual(expect.arrayContaining(asked));
     }
   });
+});
+
+it.each(READY_LINES)("$name ends before the ceiling of a run, however much it repeats", ({ agents }) => {
+  expect(agents.length * MAX_TIMES).toBeLessThan(MAX_STEPS);
 });

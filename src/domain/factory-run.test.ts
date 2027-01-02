@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, Run, Step } from "./factory";
 import { drawn } from "./factory-drawing";
-import { advance, decide, handedOver, newRun, notStarted, reopened, started, stopped } from "./factory-run";
+import {
+  advance,
+  decide,
+  handedOver,
+  MAX_STEPS,
+  newRun,
+  notStarted,
+  reopened,
+  started,
+  stopped,
+} from "./factory-run";
+import { spentIn } from "./spending";
 import type { Message, Session } from "./types";
 
 const MINUTE = 60_000;
@@ -40,13 +51,14 @@ function running(drawing: string, over?: Record<string, Partial<Agent>>, startAt
     transcript: { format: "claude-code", file: "" },
     ...seen,
   });
-  const see = (name: string, seen: Partial<Session> | null, last: Partial<Message> | null) => {
+  const see = (name: string, seen: Partial<Session> | null, last: Partial<Message> | null, tokens?: number) => {
     now += MINUTE;
     const message = last && ({ id: "1", from: "agent", text: "", ...last } as Message);
     const one = {
       stepId: stepOf(name).id,
       session: seen && session(name, seen),
       last: message,
+      tokens,
     };
     run = advance(run, [one], now);
     start();
@@ -60,8 +72,8 @@ function running(drawing: string, over?: Record<string, Partial<Agent>>, startAt
       run = advance(run, [], now);
       start();
     },
-    ends: (name: string, text = `${name} did it`, seen: Partial<Session> = {}) =>
-      see(name, seen, { text, endsTurn: true }),
+    ends: (name: string, text = `${name} did it`, seen: Partial<Session> = {}, tokens?: number) =>
+      see(name, seen, { text, endsTurn: true }, tokens),
     decide(name: string, decision: Parameters<typeof decide>[2]) {
       run = decide(run, stepOf(name).id, decision, now);
       start();
@@ -538,6 +550,139 @@ it("says why a session did not start, and can try again", () => {
   expect(line.step("A")).toMatchObject({ state: "failed", error: "Not trusted" });
   line.decide("A", { kind: "retry" });
   expect(line.working).toEqual(["A"]);
+});
+
+describe("the ceiling of the whole run", () => {
+  /** Two lines side by side, in the order that the steps start. */
+  const drawing = Array.from({ length: 11 }, (_, n) => `A${n}>A${n + 1} B${n}>B${n + 1}`).join(" ") + " C";
+  const asking = (run: Run) => run.steps.filter(({ state }) => state === "failed");
+  /** The last two that can start are at work. */
+  const atCeiling = () => {
+    const line = running(drawing);
+    for (let n = 0; n < MAX_STEPS / 2 - 1; n++) {
+      line.ends(`A${n}`);
+      line.ends(`B${n}`);
+    }
+    return line;
+  };
+
+  it("asks once with two agents at work, and lets them finish", () => {
+    const line = atCeiling();
+    expect(line.working).toEqual(["A9", "B9"]);
+    expect(line.run.steps).toHaveLength(MAX_STEPS);
+    expect(asking(line.run)).toEqual([]);
+    line.ends("A9");
+    expect(line.working).toEqual(["B9"]);
+    expect(line.step("A10")).toMatchObject({ state: "failed", startedAt: null, sessionId: null });
+    expect(line.step("A10").error).toContain("already worked 20 times");
+    line.ends("B9");
+    expect(line.step("B9").state).toBe("done");
+    expect(line.step("B10").state).toBe("ready");
+    line.wait(line.now + 9 * MINUTE);
+    line.change(reopened);
+    expect(line.working).toEqual([]);
+    expect(asking(line.run)).toHaveLength(1);
+    expect(line.run.endedAt).toBeNull();
+  });
+
+  it.each([
+    ["trying it", { kind: "retry" }, ["A10", "B10"]],
+    ["going on without it", { kind: "pass", outcome: null }, ["B10"]],
+  ] as const)("%s lets all the others go on, until it gets to the next one", (_, decision, working) => {
+    const line = atCeiling();
+    line.ends("A9");
+    line.ends("B9");
+    line.decide("A10", decision);
+    expect(line.working).toEqual(working);
+    expect(line.run.ceiling).toBe(2 * MAX_STEPS);
+  });
+
+  it("asks again 20 steps later", () => {
+    const line = running(drawing);
+    line.change((run) => ({ ...run, steps: [...run.steps, ...pastSteps(run, MAX_STEPS - 2)] }));
+    line.ends("A0");
+    expect(asking(line.run)).toHaveLength(1);
+    line.decide("A1", { kind: "retry" });
+    line.change((run) => ({ ...run, steps: [...run.steps, ...pastSteps(run, MAX_STEPS - 1)] }));
+    line.ends("A1");
+    expect(line.step("A2")).toMatchObject({ state: "failed", atCeiling: true });
+    expect(line.step("A2").error).toContain("already worked 40 times");
+  });
+
+  it.each([
+    ["failed", 1],
+    ["already worked 3 times", null],
+  ])("does not hold one that %s and the person has try again, nor free the others", (_, startedAt) => {
+    const line = atCeiling();
+    line.ends("A9");
+    line.ends("B9");
+    line.change((run) => {
+      const [first, ...others] = run.steps;
+      const failed: Step = { ...first!, id: "failed", agentId: "C", state: "failed", startedAt };
+      // As many as before.
+      return { ...run, steps: [...(startedAt === null ? run.steps : others), failed] };
+    });
+    line.decide("C", { kind: "retry" });
+    expect(line.working).toEqual(["C"]);
+    line.ends("C");
+    expect(line.working).toEqual([]);
+    expect(line.step("B10").state).toBe("ready");
+  });
+
+  it("going on after a usage limit is not one more step, and a pause comes before it", () => {
+    const line = atCeiling();
+    const text = "Limit";
+    const endsAt = line.now + 30 * MINUTE;
+    line.see("A9", { state: "question", limit: { text, endsAt } }, null);
+    line.ends("B9");
+    expect(line.step("B10").state).toBe("ready");
+    line.wait(endsAt + MINUTE);
+    expect(line.resumed).toEqual(["A9"]);
+    expect(line.working).toEqual(["A9"]);
+    expect(line.step("B10").error).toContain("already worked 20 times");
+  });
+});
+
+/** Steps that already ended, as if the run had gone on for long. */
+const pastSteps = (run: Run, count: number): Step[] =>
+  Array.from({ length: count }, (_, index) => ({
+    ...run.steps[0]!,
+    id: `past-${run.steps.length + index}`,
+    agentId: "B0",
+    state: "done",
+  }));
+
+describe("what a step spent", () => {
+  const approving = () => running("A>B", { A: { needsApproval: true } });
+
+  it("counts until the result that moved on", () => {
+    const line = approving();
+    line.ends("A", "First try", {}, 1_000);
+    expect(line.step("A").tokens).toBe(1_000);
+    line.see("A", { state: "working" }, null);
+    expect(line.step("A").tokens).toBeUndefined();
+    line.ends("A", "Second try", {}, 1_500);
+    line.decide("A", { kind: "pass", outcome: null });
+    line.ends("B", "Done", {}, 200);
+    expect(line.step("A").tokens).toBe(1_500);
+    expect(spentIn(line.run)).toEqual({ tokens: 1_700, isAll: true });
+  });
+
+  it("includes what was tried before, and is not known if that is not", () => {
+    for (const [first, all] of [[1_000, 1_300], [undefined, undefined]]) {
+      const line = approving();
+      line.ends("A", "First try", {}, first);
+      line.decide("A", { kind: "retry" });
+      line.change((run) => notStarted(run, line.step("A"), "Not trusted"));
+      line.change((run) => ({
+        ...run,
+        steps: run.steps.map((step) => ({ ...step, startedAt: null })),
+      }));
+      line.decide("A", { kind: "retry" });
+      line.ends("A", "Second try", {}, 300);
+      expect(line.step("A").tokens).toBe(all);
+    }
+  });
 });
 
 describe("whose work another agent took over", () => {

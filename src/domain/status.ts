@@ -136,7 +136,7 @@ function stepItems(runs: Run[], sessions: Session[]): Item[] {
 }
 
 function stepVerdict(
-  { state, error, resumesAt }: Step,
+  { state, error, resumesAt, atCeiling }: Step,
   hasSession: boolean,
 ): Pick<Item, "status" | "reason"> | null {
   switch (state) {
@@ -145,7 +145,10 @@ function stepVerdict(
     case "choice":
       return { status: "waiting", reason: "Choose where its result goes" };
     case "failed":
-      return { status: "waiting", reason: toTitle(`Could not finish: ${error}`) };
+      return {
+        status: "waiting",
+        reason: atCeiling ? "Asks if this run should go on" : toTitle(`Could not finish: ${error}`),
+      };
     case "paused":
       // It is not for the person to solve, and goes on without them.
       return {

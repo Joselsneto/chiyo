@@ -135,6 +135,7 @@ function StepNow(props: {
   const { step, run, session, onOpen, onDecide } = props;
   const { factory, steps } = run;
   const { agentId, state, result, outcome, error } = step;
+  const asksToGoOn = state === "failed" && step.atCeiling;
   const { busy, error: refused, act, clear } = useAction();
   // Why a decision was refused while it worked is no longer true once it ends.
   useEffect(() => (state === "working" ? clear : undefined), [state]);
@@ -178,7 +179,7 @@ function StepNow(props: {
       {canDecide && state === "approval" && (
         <p>{outcome ? `It says: ${outcome}. You decide.` : "Its result moves on when you say so."}</p>
       )}
-      {error && <p className={state === "paused" ? undefined : "error"}>{error}</p>}
+      {error && <p className={state === "paused" || asksToGoOn ? undefined : "error"}>{error}</p>}
       {canDecide && state === "paused" && (
         <p>It goes on by itself when the limit ends, in the same conversation.</p>
       )}
@@ -194,7 +195,7 @@ function StepNow(props: {
       )}
       <div className="decisions">
         {canDecide}
-        {canDecide && decide("Try again", { kind: "retry" })}
+        {canDecide && decide(asksToGoOn ? "Go on" : "Try again", { kind: "retry" })}
         {session && (
           <button type="button" onClick={() => onOpen(session)}>
             {canDecide && step.result !== null ? "Ask for a change" : "Open its conversation"}

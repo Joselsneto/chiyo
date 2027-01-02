@@ -5,6 +5,7 @@ mod claude;
 mod codex;
 mod conversation;
 mod factories;
+mod fields;
 mod json_file;
 #[cfg(target_os = "macos")]
 mod menu_bar;
@@ -87,6 +88,15 @@ fn read_page(
 }
 
 #[tauri::command(async)]
+fn read_fields(
+    file: std::path::PathBuf,
+    marks: Vec<String>,
+    fields: Vec<String>,
+) -> Result<Vec<Vec<serde_json::Value>>, String> {
+    fields::read(&file, &marks, &fields).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
 fn read_claude_agents(app: AppHandle) -> Result<String, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     sessions::read_claude_agents(&home)
@@ -154,6 +164,7 @@ pub fn run() {
             read_tail,
             read_further,
             read_page,
+            read_fields,
             read_claude_agents,
             start_claude_session,
             stop_claude_session,

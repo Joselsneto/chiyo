@@ -14,6 +14,7 @@ const load = vi.spyOn(backend, "loadFactory");
 const conversation = vi.spyOn(backend, "conversation");
 const sessions = vi.spyOn(backend, "sessions");
 const reply = vi.spyOn(backend, "reply");
+const tokens = vi.spyOn(backend, "tokens");
 
 /** What is on the disk, by project. */
 let disk: Record<string, FactoryRecord>;
@@ -80,6 +81,7 @@ beforeEach(() => {
   stop.mockReset().mockResolvedValue();
   sessions.mockReset().mockResolvedValue([]);
   reply.mockReset().mockResolvedValue();
+  tokens.mockReset().mockResolvedValue(null);
   conversation.mockReset().mockResolvedValue({
     messages: [{ id: "1", from: "agent", text: "Done", endsTurn: true }],
     start: 0,
@@ -454,6 +456,40 @@ it("stopping a paused run ends the agent that waits for the limit", async () => 
   expect(stop).toHaveBeenCalledExactlyOnceWith("s1-whole");
 });
 
+it("reads what a step spent once, when it takes its result", async () => {
+  tokens.mockResolvedValueOnce(84_000);
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1", "working"));
+  expect(tokens).not.toHaveBeenCalled();
+  await factory.see(session("s1"));
+  await flush();
+  await factory.see(session("s1"), session("s2", "working"));
+  expect(tokens).toHaveBeenCalledExactlyOnceWith(session("s1").transcript);
+  expect(disk[PATH]!.runs[0]!.steps).toMatchObject([{ tokens: 84_000 }, { state: "working" }]);
+});
+
+it("the run goes on without what a step spent when it cannot be read", async () => {
+  tokens.mockRejectedValueOnce("The file is broken");
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1"));
+  await flush();
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+  expect(disk[PATH]!.runs[0]!.steps[0]!.tokens).toBeUndefined();
+});
+
+it("does not read what a step spent while there is no result", async () => {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  conversation.mockResolvedValue({ messages: [], start: 0, end: 0 });
+  await factory.see(session("s1"));
+  expect(tokens).not.toHaveBeenCalled();
+});
+
 /** A session with nothing to do, whose process is still there. */
 const idle = (id: string, ago?: number): Session => ({
   ...session(id, "finished", ago),
@@ -557,5 +593,68 @@ it("stops what was left when Chiyo closed, one at each refresh, even if the run 
     await again.see(...all);
     await flush();
     expect(stop.mock.calls.flat()).toEqual(stopped);
+  }
+});
+
+it("does not read again what an agent spent when it only stops it", async () => {
+  tokens.mockResolvedValue(84_000);
+  const { refresh } = await handedOn([idle("s1", 0)]);
+  await refresh();
+  expect(stop).toHaveBeenCalledOnce();
+  // What stopping wrote to its file is not news either.
+  await refresh(session("s1", "finished", 0), session("s2", "working"));
+  expect(tokens).toHaveBeenCalledOnce();
+  expect(disk[PATH]!.runs[0]!.steps[0]!.tokens).toBe(84_000);
+});
+
+it("at the ceiling, an agent stays until the next one starts with its result", async () => {
+  await (await open()).control().run("Task");
+  await flush();
+  disk[PATH]!.runs[0]!.ceiling = 1;
+  const factory = await open();
+  const refresh = async (...seen: Session[]) => {
+    await factory.see(...seen);
+    await flush();
+  };
+  sessions.mockResolvedValue([idle("s1")]);
+  await refresh(idle("s1"));
+  await refresh(idle("s1"));
+  const [, asking] = factory.control().record.runs[0]!.steps;
+  expect(asking).toMatchObject({ state: "failed", atCeiling: true });
+  expect(stop).not.toHaveBeenCalled();
+
+  await factory.control().decide(asking!.id, { kind: "retry" });
+  await flush();
+  await refresh(idle("s1"), session("s2", "working"));
+  expect(stop.mock.calls).toEqual([["s1-whole"]]);
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+  // The one that was stopped still counts.
+  expect(disk[PATH]!.runs[0]!.ceiling).toBe(21);
+});
+
+it("the run goes on when what a step spent takes too long, and a late answer changes nothing", async () => {
+  vi.useFakeTimers();
+  try {
+    const late = pending<number>();
+    tokens.mockReturnValueOnce(late.promise);
+    const factory = await open();
+    await factory.control().run("Task");
+    await vi.advanceTimersByTimeAsync(0);
+    void factory.see(session("s1"));
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(statesIn(disk[PATH]!)).toEqual(["A working"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+    log = [];
+    late.resolve(84_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toEqual([]);
+    expect(disk[PATH]!.runs[0]!.steps[0]!.tokens).toBeUndefined();
+    // One that answers in time leaves no timer behind.
+    await factory.see(session("s2"));
+    expect(statesIn(disk[PATH]!)).toEqual(["A done", "B done"]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
   }
 });
