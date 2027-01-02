@@ -10,11 +10,43 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// How far back to look for sessions.
+#[derive(Clone, Copy)]
+pub struct Reach {
+    max_age: Duration,
+    /// Per provider.
+    pub max_sessions: usize,
+    /// Whether the end of each file comes along. Otherwise the screen asks for one at a time.
+    with_tail: bool,
+}
+
+impl Reach {
+    pub fn tail(self, file: &Path) -> std::io::Result<Vec<String>> {
+        if self.with_tail {
+            tail(file)
+        } else {
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// What the board needs. It is read every few seconds, for every project.
+pub const RECENT: Reach = Reach {
+    max_age: Duration::from_secs(7 * 24 * 60 * 60),
+    max_sessions: 12,
+    with_tail: true,
+};
+/// For one project, when the person asks to see it. Delivering the end of every file at once
+/// was 24 MB in a real project, and froze the screen for over a second.
+pub const HISTORY: Reach = Reach {
+    max_age: Duration::MAX,
+    max_sessions: 50,
+    with_tail: false,
+};
+/// Where Claude Code creates its worktrees, inside the project.
+const CLAUDE_WORKTREES: &str = "/.claude/worktrees/";
 /// The whole screen waits for this answer, and there is a fallback without it.
 const AGENTS_TIMEOUT: Duration = Duration::from_secs(3);
-/// Per provider.
-pub const MAX_SESSIONS: usize = 12;
 /// A single tool result can take up hundreds of KB.
 /// If the first size does not catch complete lines, try the next one.
 const TAIL_SIZES: [u64; 2] = [256 * 1024, FURTHER];
@@ -32,12 +64,43 @@ pub struct RawSession {
     pub lines: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub sessions: Vec<RawSession>,
+    /// There are others, beyond the limit.
+    pub has_more: bool,
+}
+
+impl Found {
+    /// Looks for one session beyond the limit, which can mean opening many files.
+    pub fn up_to(limit: usize, mut sessions: impl Iterator<Item = RawSession>) -> Self {
+        Found {
+            sessions: sessions.by_ref().take(limit).collect(),
+            has_more: sessions.next().is_some(),
+        }
+    }
+}
+
 /// A provider that is not installed, or cannot be read, just has no sessions.
 pub fn read(home: &Path, project: &str) -> Vec<RawSession> {
     let cwds = worktrees(project);
-    let mut sessions = read_claude(&claude_projects_dir(home), &cwds);
-    sessions.extend(codex::read(&codex::sessions_dir(home), &cwds));
+    let mut sessions = read_claude(&claude_projects_dir(home), &cwds, RECENT).sessions;
+    let codex = codex::read(&codex::sessions_dir(home), &cwds, RECENT);
+    sessions.extend(codex.take(RECENT.max_sessions));
     sessions
+}
+
+pub fn read_history(home: &Path, project: &str) -> Found {
+    let mut cwds = worktrees(project);
+    let removed = removed_worktrees(&claude_projects_dir(home), project, &cwds);
+    cwds.extend(removed);
+    let mut found = read_claude(&claude_projects_dir(home), &cwds, HISTORY);
+    let codex = codex::read(&codex::sessions_dir(home), &cwds, HISTORY);
+    let codex = Found::up_to(HISTORY.max_sessions, codex);
+    found.sessions.extend(codex.sessions);
+    found.has_more |= codex.has_more;
+    found
 }
 
 /// What Claude Code says its running sessions are doing, in its own JSON.
@@ -58,17 +121,18 @@ fn claude_projects_dir(home: &Path) -> PathBuf {
         .join("projects")
 }
 
-fn read_claude(claude_projects: &Path, cwds: &[String]) -> Vec<RawSession> {
+fn read_claude(claude_projects: &Path, cwds: &[String], reach: Reach) -> Found {
     let mut found: Vec<(SystemTime, PathBuf, String)> = Vec::new();
     for cwd in cwds {
-        for (modified, file) in session_files(&claude_projects.join(folder_name(cwd))) {
+        for (modified, file) in session_files(&claude_projects.join(folder_name(cwd)), reach) {
             found.push((modified, file, cwd.clone()));
         }
     }
     found.sort_by_key(|(modified, ..)| std::cmp::Reverse(*modified));
-    found.truncate(MAX_SESSIONS);
+    let has_more = found.len() > reach.max_sessions;
+    found.truncate(reach.max_sessions);
 
-    found
+    let sessions = found
         .into_iter()
         .filter_map(|(modified, file, cwd)| {
             Some(RawSession {
@@ -78,11 +142,12 @@ fn read_claude(claude_projects: &Path, cwds: &[String]) -> Vec<RawSession> {
                 modified_ms: millis(modified),
                 subagent_modified_ms: latest_subagent(&file).map(millis),
                 // The file may vanish between listing and reading. If so, skip it.
-                lines: tail(&file).ok()?,
+                lines: reach.tail(&file).ok()?,
                 file,
             })
         })
-        .collect()
+        .collect();
+    Found { sessions, has_more }
 }
 
 /// Each worktree is a different folder to the providers, so agents working in
@@ -94,6 +159,23 @@ fn worktrees(project: &str) -> Vec<String> {
     let mut paths = vec![project.to_string()];
     paths.extend(listed.into_iter().filter(|path| path != project));
     paths
+}
+
+/// Git forgets a worktree once it is deleted, but its sessions stay. Those Claude Code created are
+/// inside the project, so the name of their sessions' folder is enough to recognize them.
+/// That name lost the symbols, so the path may differ in them, but it leads to the same folder.
+fn removed_worktrees(claude_projects: &Path, project: &str, known: &[String]) -> Vec<String> {
+    let parent = format!("{project}{CLAUDE_WORKTREES}");
+    let prefix = folder_name(&parent);
+    let known: Vec<_> = known.iter().map(|cwd| folder_name(cwd)).collect();
+    fs::read_dir(claude_projects)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|folder| !known.contains(folder))
+        .filter_map(|folder| Some(format!("{parent}{}", folder.strip_prefix(&prefix)?)))
+        .collect()
 }
 
 fn parse_worktrees(porcelain: &str) -> Vec<String> {
@@ -111,9 +193,9 @@ fn folder_name(cwd: &str) -> String {
         .collect()
 }
 
-pub fn session_files(dir: &Path) -> Vec<(SystemTime, PathBuf)> {
+pub fn session_files(dir: &Path, reach: Reach) -> Vec<(SystemTime, PathBuf)> {
     files_with_time(dir)
-        .filter(|(modified, _)| modified.elapsed().unwrap_or_default() < MAX_AGE)
+        .filter(|(modified, _)| modified.elapsed().unwrap_or_default() < reach.max_age)
         .collect()
 }
 
@@ -225,7 +307,7 @@ mod tests {
         fs::write(folder.join("abc.jsonl"), "{}\n").unwrap();
         fs::write(folder.join("abc/subagents/agent-1.jsonl"), "{}\n").unwrap();
 
-        let sessions = read_claude(claude.path(), &worktrees(path));
+        let sessions = read_claude(claude.path(), &worktrees(path), RECENT).sessions;
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].id, "abc");
         assert!(sessions[0].subagent_modified_ms.is_some());
@@ -234,6 +316,61 @@ mod tests {
     #[test]
     fn project_without_sessions_returns_empty_list() {
         let claude = tempfile::tempdir().unwrap();
-        assert!(read_claude(claude.path(), &worktrees("/does/not/exist")).is_empty());
+        let found = read_claude(claude.path(), &worktrees("/does/not/exist"), HISTORY);
+        assert!(found.sessions.is_empty());
+        assert!(!found.has_more);
+    }
+
+    #[test]
+    fn only_the_history_goes_beyond_a_week() {
+        let claude = tempfile::tempdir().unwrap();
+        let folder = claude.path().join("-game");
+        fs::create_dir(&folder).unwrap();
+        let file = File::create(folder.join("old.jsonl")).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(60 * 24 * 60 * 60))
+            .unwrap();
+        let count = |reach| {
+            read_claude(claude.path(), &["/game".to_string()], reach)
+                .sessions
+                .len()
+        };
+        assert_eq!((count(RECENT), count(HISTORY)), (0, 1));
+    }
+
+    #[test]
+    fn says_when_the_limit_left_sessions_out() {
+        let claude = tempfile::tempdir().unwrap();
+        let folder = claude.path().join("-game");
+        fs::create_dir(&folder).unwrap();
+        for (n, has_more) in [
+            (HISTORY.max_sessions, false),
+            (HISTORY.max_sessions + 1, true),
+        ] {
+            for id in 0..n {
+                fs::write(folder.join(format!("{id}.jsonl")), "{}\n").unwrap();
+            }
+            let found = read_claude(claude.path(), &["/game".to_string()], HISTORY);
+            assert_eq!(found.sessions.len(), HISTORY.max_sessions);
+            assert_eq!(found.has_more, has_more);
+        }
+    }
+
+    #[test]
+    fn finds_removed_worktrees_of_this_project_only() {
+        let claude = tempfile::tempdir().unwrap();
+        for folder in [
+            "-me-game",
+            "-me-game--claude-worktrees-kept",
+            "-me-game--claude-worktrees-gone-1",
+            "-me-game-two--claude-worktrees-other",
+            "-me-game-claude-worktrees",
+        ] {
+            fs::create_dir(claude.path().join(folder)).unwrap();
+        }
+        let known = ["/me/game", "/me/game/.claude/worktrees/kept"].map(str::to_string);
+        assert_eq!(
+            removed_worktrees(claude.path(), "/me/game", &known),
+            vec!["/me/game/.claude/worktrees/gone-1"]
+        );
     }
 }

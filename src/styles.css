@@ -230,6 +230,101 @@ button.quiet:hover {
   overflow-wrap: anywhere;
 }
 
+button.expand {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  font-weight: inherit;
+  text-align: left;
+  background: none;
+}
+
+/* Covers the whole card, so that a click anywhere on it counts. */
+button.expand::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+
+button.expand:focus-visible {
+  outline: none;
+}
+
+button.expand:focus-visible::before {
+  outline: 2px solid var(--waiting);
+  outline-offset: 2px;
+}
+
+button.expand::after {
+  content: "";
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 6px 3px 0 0;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+button.expand[aria-expanded="true"]::after {
+  margin-top: 10px;
+  transform: rotate(225deg);
+}
+
+/* These stay above what covers the card. */
+.card .link,
+.card footer button,
+.history {
+  position: relative;
+}
+
+.history {
+  max-height: 60vh;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.history:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: 2px;
+}
+
+.history h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.history .items {
+  margin-top: 8px;
+}
+
+.history .items + h4 {
+  margin-top: 18px;
+}
+
+/* The color of a dot would say that something needs attention. */
+.history .items li {
+  padding-left: 0;
+}
+
+.history .items li::before {
+  content: none;
+}
+
+.history > .muted:first-child {
+  margin-top: 0;
+}
+
+.branch {
+  overflow-wrap: anywhere;
+}
+
 .status {
   font-weight: 500;
   color: var(--tone);

@@ -35,6 +35,7 @@ export function buildBoard(
     project,
     status: items[0]?.status ?? "idle",
     items,
+    sessions,
     lastActivity: activity.length > 0 ? Math.max(...activity) : null,
     knowsPullRequests: pullRequests !== null,
     githubNotice,

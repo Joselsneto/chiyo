@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+import { backend } from "./backend";
+import { groupSessions } from "./domain/history";
+import { timeAgo } from "./domain/time";
+import type { History, ProjectBoard, Session, SessionState } from "./domain/types";
+
+const STATE_LABEL: Record<SessionState, string> = {
+  question: "needs your answer",
+  permission: "asks for permission",
+  finished: "ended its turn",
+  working: "working",
+  stalled: "went quiet before finishing",
+};
+
+/** Everything that runs or ran in a project. Mounted only while its card is expanded. */
+export function SessionHistory(props: { id: string; board: ProjectBoard; now: number }) {
+  const { id, board, now } = props;
+  const { project, sessions } = board;
+  const [history, setHistory] = useState<History | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  // The board keeps its own sessions up to date. Only when one enters or leaves it
+  // can what was read here be missing something.
+  const onBoard = sessions
+    .map((session) => session.id)
+    .sort()
+    .join();
+  useEffect(() => {
+    let current = true;
+    backend.history(project.path, Date.now()).then(
+      (next) => {
+        if (!current) return;
+        setHistory(next);
+        setFailed(false);
+      },
+      () => current && setFailed(true),
+    );
+    return () => {
+      current = false;
+    };
+  }, [project.path, onBoard]);
+
+  const { running, before } = groupSessions(sessions, history?.sessions ?? [], now);
+  const isEmpty = running.length + before.length === 0;
+  return (
+    // Focusable so that the keyboard can scroll it.
+    <div id={id} className="history" role="region" aria-label={`Sessions in ${project.name}`} tabIndex={0}>
+      <Group title="Running" sessions={running} now={now} />
+      <Group title="Ran before" sessions={before} now={now} />
+      {!history && !failed && <p className="muted">Reading earlier sessions…</p>}
+      {failed && <p className="muted">Could not read the earlier sessions.</p>}
+      {history && isEmpty && <p className="muted">No sessions in this project yet.</p>}
+      {history?.hasMore && (
+        <p className="muted">Only the most recent sessions are listed. There are older ones.</p>
+      )}
+    </div>
+  );
+}
+
+function Group({ title, sessions, now }: { title: string; sessions: Session[]; now: number }) {
+  if (sessions.length === 0) return null;
+  return (
+    <>
+      <h4>{title}</h4>
+      <ul className="items">
+        {sessions.map(({ id, title, provider, state, branch, lastActivity }) => (
+          <li key={id}>
+            <span className="item-title">{title}</span>
+            <span className="reason">
+              {provider}, {STATE_LABEL[state]}, {timeAgo(lastActivity, now)}
+            </span>
+            {branch && <span className="reason branch">{branch}</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

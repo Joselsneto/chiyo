@@ -5,7 +5,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
-import type { Dismissed, Project, PullRequest, Reply, Session } from "./domain/types";
+import type { Dismissed, History, Project, PullRequest, Reply, Session } from "./domain/types";
 import {
   parseLiveSessions,
   readSession,
@@ -23,6 +23,8 @@ export interface Backend {
   /** Read once for all projects. Null if no provider can tell. */
   liveSessions(): Promise<LiveSessions | null>;
   sessions(path: string, now: number, live: LiveSessions | null): Promise<Session[]>;
+  /** Slower than `sessions` and goes further back. Only for a project the person is looking at. */
+  history(path: string, now: number): Promise<History>;
   /** Who runs the sessions started from Chiyo. */
   newSessionProvider: string;
   /** Resolves once the agent is running on its own. Throws the reason in plain language. */
@@ -54,6 +56,8 @@ async function liveSessions(): Promise<LiveSessions | null> {
   }
 }
 
+const readFurther = (file: string) => invoke<string[]>("read_further", { file });
+
 const nativeBackend: Backend = {
   listProjects: () => invoke("list_projects"),
   async pickAndAddProject() {
@@ -64,11 +68,25 @@ const nativeBackend: Backend = {
   liveSessions,
   async sessions(path, now, live) {
     const raw = await invoke<RawSession[]>("read_sessions", { path });
-    const readFurther = (file: string) => invoke<string[]>("read_further", { file });
     const sessions = await Promise.all(
       raw.map((session) => readSession(session, now, live, readFurther)),
     );
     return sessions.filter((session) => session !== null);
+  },
+  async history(path, now) {
+    const [found, live] = await Promise.all([
+      invoke<{ sessions: RawSession[]; hasMore: boolean }>("read_history", { path }),
+      liveSessions(),
+    ]);
+    const sessions: Session[] = [];
+    // One at a time, because a large answer freezes the screen while it arrives.
+    for (const raw of found.sessions) {
+      const tail = await invoke<string[]>("read_tail", { file: raw.file }).catch(() => []);
+      const lines = [...raw.lines, ...tail];
+      const session = await readSession({ ...raw, lines }, now, live, readFurther);
+      if (session) sessions.push(session);
+    }
+    return { sessions, hasMore: found.hasMore };
   },
   newSessionProvider: "Claude Code",
   startSession: (path, prompt) => invoke("start_claude_session", { path, prompt }),
