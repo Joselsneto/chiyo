@@ -6,12 +6,13 @@ export interface Project {
 
 /**
  * What an agent is doing, regardless of who runs it.
- * - question: stopped with an open question
+ * - question: stopped until the person answers something
+ * - permission: stopped until the person allows or denies an action
  * - finished: ended its turn
  * - working: was active recently
  * - stalled: should be working, but has been quiet for too long
  */
-export type SessionState = "question" | "finished" | "working" | "stalled";
+export type SessionState = "question" | "permission" | "finished" | "working" | "stalled";
 
 export interface Session {
   id: string;

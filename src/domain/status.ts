@@ -93,12 +93,14 @@ function sessionItems(sessions: Session[], now: number, dismissed: Dismissed): I
 function sessionVerdict({ state, provider }: Session): Pick<Item, "status" | "reason"> {
   switch (state) {
     case "question":
-      return { status: "waiting", reason: `${provider} asked a question` };
+      return { status: "waiting", reason: `${provider} needs your answer` };
+    case "permission":
+      return { status: "waiting", reason: `${provider} asks for permission` };
     case "finished":
       return { status: "waiting", reason: `${provider} ended its turn` };
     case "working":
       return { status: "working", reason: `${provider} working` };
     case "stalled":
-      return { status: "problem", reason: `${provider} went quiet, may be asking for permission` };
+      return { status: "problem", reason: `${provider} went quiet before finishing` };
   }
 }

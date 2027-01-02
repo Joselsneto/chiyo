@@ -7,5 +7,10 @@
 - Subagents write to `<session>/subagents/`. The main session can look finished while they are
   still working.
 - The format is undocumented and can change. An unknown line is ignored, never an error.
-- The file alone cannot tell "asking for permission" from "slow command". Today that is a guess
-  based on how long it has been silent. The right way is Claude Code hooks.
+- The file alone cannot tell "asking for permission" from "slow command". `claude agents --json`
+  can: it is [documented](https://code.claude.com/docs/en/agent-view#read-session-state-from-a-script),
+  takes about 0.1 s and covers the terminal, the desktop app and `--bg`. No hooks needed.
+- It only lists running sessions. For the others, or if the command fails, the state is still a
+  guess from the file and how long it has been silent.
+- In its answer, `state` only exists for background sessions. An `idle` one can still be `working`
+  (between steps) or `blocked` (needs the person, as when the login has expired).

@@ -11,6 +11,8 @@ use std::{
 };
 
 const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// The whole screen waits for this answer, and there is a fallback without it.
+const AGENTS_TIMEOUT: Duration = Duration::from_secs(3);
 /// Per provider.
 pub const MAX_SESSIONS: usize = 12;
 /// A single tool result can take up hundreds of KB.
@@ -34,6 +36,18 @@ pub fn read(home: &Path, project: &str) -> Vec<RawSession> {
     let mut sessions = read_claude(&claude_projects_dir(home), &cwds);
     sessions.extend(codex::read(&codex::sessions_dir(home), &cwds));
     sessions
+}
+
+/// What Claude Code says its running sessions are doing, in its own JSON.
+/// Runs from the home folder because the answer covers all projects.
+pub fn read_claude_agents(home: &Path) -> Result<String, String> {
+    let home = home.to_string_lossy();
+    let output = shell::run_within(AGENTS_TIMEOUT, "claude", &["agents", "--json"], &home)?;
+    if output.ok {
+        Ok(output.stdout)
+    } else {
+        Err(output.stderr)
+    }
 }
 
 fn claude_projects_dir(home: &Path) -> PathBuf {

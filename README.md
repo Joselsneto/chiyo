@@ -29,8 +29,8 @@ To install it as a regular app, run `pnpm build:app` and drag
 
 | Status | When |
 |---|---|
-| Waiting for you | PR with green CI or no CI, agent with a question or that has finished |
-| Has a problem | CI failed, conflict, or agent silent for more than 10 minutes |
+| Waiting for you | PR with green CI or no CI, agent with a question, asking for permission or that has finished |
+| Has a problem | CI failed, conflict, or agent that went quiet before finishing |
 | Working | Agent active or CI running |
 | Idle | Nothing open, and no session in the last 24 hours |
 
