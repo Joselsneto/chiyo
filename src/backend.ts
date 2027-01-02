@@ -35,7 +35,7 @@ export interface Backend {
   liveSessions(): Promise<LiveSessions | null>;
   sessions(path: string, now: number, live: LiveSessions | null): Promise<Session[]>;
   /** Slower than `sessions` and goes further back. Only for a project the person is looking at. */
-  history(path: string, now: number): Promise<History>;
+  history(path: string, now: number, live: LiveSessions | null): Promise<History>;
   /** Only for a session the person has open. */
   conversation(transcript: Transcript, range: Range): Promise<Stretch>;
   /** Who runs the sessions started from Chiyo. */
@@ -86,11 +86,10 @@ const nativeBackend: Backend = {
     );
     return sessions.filter((session) => session !== null);
   },
-  async history(path, now) {
-    const [found, live] = await Promise.all([
-      invoke<{ sessions: RawSession[]; hasMore: boolean }>("read_history", { path }),
-      liveSessions(),
-    ]);
+  async history(path, now, live) {
+    const found = await invoke<{ sessions: RawSession[]; hasMore: boolean }>("read_history", {
+      path,
+    });
     const sessions: Session[] = [];
     // One at a time, because a large answer freezes the screen while it arrives.
     for (const raw of found.sessions) {
