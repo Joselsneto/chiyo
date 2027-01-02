@@ -5,18 +5,18 @@ use crate::shell;
 use std::path::Path;
 
 /// The agent runs in the background, so it outlives Chiyo.
+/// Returns what Claude Code printed, which says which session it is.
 pub fn start(
     project: &str,
     prompt: &str,
     model: Option<&str>,
     effort: Option<&str>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let args = start_args(prompt, model, effort);
     send(
         project,
         &args.iter().map(String::as_str).collect::<Vec<_>>(),
     )
-    .map(|_| ())
 }
 
 /// `--model=x`, in one piece, so that a value can never become an option of its own.

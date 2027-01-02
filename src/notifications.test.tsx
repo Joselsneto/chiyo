@@ -19,6 +19,7 @@ const session = (): Session => ({
   state,
   title: "Create level",
   branch: null,
+  cwd: "/projects/game",
   lastActivity: Date.now(),
   resumeCommand: "claude --resume s1",
   reply: "unknown",

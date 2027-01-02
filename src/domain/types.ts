@@ -21,6 +21,8 @@ export interface Session {
   state: SessionState;
   title: string;
   branch: string | null;
+  /** The folder it works in. */
+  cwd: string;
   lastActivity: number;
   /** Command to resume the session in the terminal. */
   resumeCommand: string;
@@ -29,7 +31,6 @@ export interface Session {
   transcript: Transcript;
 }
 
-/** What the provider needs to continue a session. */
 /** Something the person can choose when starting a session, as its provider offers it. */
 export interface Choice {
   id: string;
@@ -40,6 +41,7 @@ export interface Choice {
 /** The chosen value of each `Choice`, by its id. Without one, the person's own settings apply. */
 export type Chosen = Record<string, string>;
 
+/** What the provider needs to continue a session. */
 export interface Reply {
   id: string;
   cwd: string;
@@ -72,6 +74,8 @@ export interface Message {
   /** An action is something the agent did, in short form. */
   from: "person" | "agent" | "action";
   text: string;
+  /** The agent ended its turn with it, and not because of an error. */
+  endsTurn?: true;
 }
 
 /** Part of a conversation, and where it is in the whole. It starts at 0. */
@@ -124,7 +128,11 @@ export interface Item {
   since: number;
   /** Another agent already checked it, so it is the quickest for the person to finish. */
   verified?: boolean;
-  action: { kind: "open"; url: string } | { kind: "resume"; session: Session };
+  action:
+    | { kind: "open"; url: string }
+    | { kind: "resume"; session: Session }
+    /** A step of the project's run. */
+    | { kind: "factory"; stepId: string };
 }
 
 export interface ProjectBoard {

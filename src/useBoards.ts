@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { backend } from "./backend";
 import { dismiss } from "./domain/dismissed";
+import { activeRun } from "./domain/factory";
 import { newlyWaiting, notificationFor } from "./domain/news";
 import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
+import { keepFactories, messageOf, sessionsOf } from "./factories";
 import type { LiveSessions } from "./providers";
 
 /**
@@ -33,6 +35,8 @@ export function useBoards() {
   const [error, setError] = useState<string | null>(null);
   const cache = useRef<Record<string, Reading>>({});
   const reading = useRef(false);
+  const [factories] = useState(keepFactories);
+  const kept = useSyncExternalStore(factories.subscribe, factories.all);
 
   const refresh = useCallback(async (list: Project[], force = false) => {
     // A slow read must not pile up with the next one.
@@ -43,7 +47,12 @@ export function useBoards() {
       const live = await backend.liveSessions();
       await Promise.all(
         list.map(async ({ path }) => {
-          const next = await readProject(path, startedAt, live, cache.current[path], force);
+          await factories.load(path);
+          const ofFactory = sessionsOf(factories.control(path).record);
+          const read = backend.sessions(path, startedAt, live, ofFactory);
+          const sessions = live && (await read.catch(() => null));
+          await factories.move(path, sessions, startedAt);
+          const next = await readProject(path, startedAt, read, cache.current[path], force);
           cache.current = { ...cache.current, [path]: next };
         }),
       );
@@ -53,7 +62,7 @@ export function useBoards() {
     } finally {
       reading.current = false;
     }
-  }, []);
+  }, [factories]);
 
   const change = useCallback(async (action: () => Promise<Project[] | null>) => {
     try {
@@ -88,9 +97,10 @@ export function useBoards() {
   const boards: ProjectBoard[] = sortBoards(
     (projects ?? []).flatMap((project) => {
       const data = readings[project.path];
-      return data
-        ? [buildBoard(project, data.sessions, data.pullRequests, data.githubNotice, now, dismissed)]
-        : [];
+      if (!data) return [];
+      const { sessions, pullRequests, githubNotice } = data;
+      const runs = kept[project.path]?.record.runs ?? [];
+      return [buildBoard(project, sessions, pullRequests, githubNotice, now, dismissed, runs)];
     }),
   );
 
@@ -122,7 +132,13 @@ export function useBoards() {
     isEmpty: projects?.length === 0,
     refresh: () => refresh(projects ?? [], true),
     addProject: () => change(backend.pickAndAddProject),
-    removeProject: (path: string) => change(() => backend.removeProject(path)),
+    removeProject: (path: string) =>
+      change(async () => {
+        // Off the board, its agents would go on without anybody seeing them.
+        if (activeRun(factories.control(path).record)) throw "Stop this project's factory first.";
+        return backend.removeProject(path);
+      }),
+    factoryOf: factories.control,
     dismissSession,
     notifies,
     toggleNotifications,
@@ -132,11 +148,11 @@ export function useBoards() {
 async function readProject(
   path: string,
   now: number,
-  live: LiveSessions | null,
+  reading: Promise<Session[]>,
   previous: Reading | undefined,
   force: boolean,
 ): Promise<Reading> {
-  const sessions = await backend.sessions(path, now, live).catch(() => previous?.sessions ?? []);
+  const sessions = await reading.catch(() => previous?.sessions ?? []);
   const isFresh = previous && now - previous.pullRequestsReadAt < every().pullRequests;
   if (isFresh && !force) return { ...previous, sessions };
 
@@ -152,8 +168,4 @@ async function readProject(
       pullRequestsReadAt: now,
     };
   }
-}
-
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

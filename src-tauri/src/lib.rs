@@ -4,6 +4,8 @@
 mod claude;
 mod codex;
 mod conversation;
+mod factories;
+mod json_file;
 #[cfg(target_os = "macos")]
 mod menu_bar;
 mod projects;
@@ -16,9 +18,12 @@ use projects::Project;
 use sessions::{Found, RawSession};
 use tauri::{AppHandle, Manager};
 
+fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_config_dir().map_err(|e| e.to_string())
+}
+
 fn config_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    Ok(dir.join("projects.json"))
+    Ok(config_dir(app)?.join("projects.json"))
 }
 
 #[tauri::command]
@@ -37,9 +42,23 @@ fn remove_project(app: AppHandle, path: String) -> Result<Vec<Project>, String> 
 }
 
 #[tauri::command(async)]
-fn read_sessions(app: AppHandle, path: String) -> Result<Vec<RawSession>, String> {
+fn load_factory(app: AppHandle, path: String) -> Result<Option<serde_json::Value>, String> {
+    json_file::load(&factories::file(&config_dir(&app)?, &path))
+}
+
+#[tauri::command(async)]
+fn save_factory(app: AppHandle, path: String, record: serde_json::Value) -> Result<bool, String> {
+    factories::save(&factories::file(&config_dir(&app)?, &path), &record)
+}
+
+#[tauri::command(async)]
+fn read_sessions(
+    app: AppHandle,
+    path: String,
+    keep: Vec<String>,
+) -> Result<Vec<RawSession>, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    Ok(sessions::read(&home, &path))
+    Ok(sessions::read(&home, &path, &keep))
 }
 
 #[tauri::command(async)]
@@ -79,7 +98,7 @@ fn start_claude_session(
     prompt: String,
     model: Option<String>,
     effort: Option<String>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     claude::start(&path, &prompt, model.as_deref(), effort.as_deref())
 }
 
@@ -128,6 +147,8 @@ pub fn run() {
             list_projects,
             add_project,
             remove_project,
+            load_factory,
+            save_factory,
             read_sessions,
             read_history,
             read_tail,

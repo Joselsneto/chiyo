@@ -23,6 +23,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   state: "question",
   title: "Create level",
   branch: null,
+  cwd: "/projects/game",
   lastActivity: NOW,
   resumeCommand: "claude --resume s1",
   reply: "unknown",

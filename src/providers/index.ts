@@ -11,6 +11,21 @@ const PARSERS = { "claude-code": claudeCode.parseSession, codex: codex.parseSess
 const REPLIES = { "claude-code": claudeCode.findReply, codex: () => "unsupported" as const };
 const MESSAGES = { "claude-code": claudeCode.parseMessages, codex: codex.parseMessages };
 
+/** The id, as in `Session`, of a session that was just started, or its beginning. */
+export function startedId(output: string): string {
+  const id = claudeCode.startedSession(output);
+  if (!id) {
+    throw "Claude Code did not say which session it started. Check the board before sending again.";
+  }
+  return `claude-code-${id}`;
+}
+
+/** What Claude Code itself calls a session. */
+export const claudeId = (id: string) => id.replace(/^claude-code-/, "");
+
+export const stopSession = (id: string, cli: Pick<claudeCode.ClaudeCli, "live" | "stop">) =>
+  claudeCode.stopSession(claudeId(id), cli);
+
 /**
  * Large metadata can fill all the lines that were read, for as long as a reply takes to arrive.
  * Only then is it worth reading more of the file.
@@ -44,6 +59,7 @@ export function parseSession(
         ...session,
         // Two providers could use the same id.
         id: `${raw.provider}-${session.id}`,
+        cwd: raw.cwd,
         reply: REPLIES[raw.provider](raw, session.state, live),
         transcript: { format: raw.provider, file: raw.file },
       }

@@ -4,14 +4,20 @@
   1 s, and the session's file appears within another second.
 - **Its PATH is the one of the process that started it.** From an app opened in Finder, the agent
   does not find `node`, `pnpm` or `cargo`. That is why `shell.rs` asks the person's shell for it.
+- It prints `backgrounded · 6ceeb272 · Name`: the first 8 digits of the session's id.
+- **Started inside a worktree, it goes on in it**, on the same branch, and makes no other. Started in
+  the project's folder, the agent makes its own before its first edit, and the session's file moves
+  to that worktree's folder.
+- `claude stop` takes those 8 digits too, and says it worked for a session it already stopped. The
+  worktree the session made stays, and stays locked: `git worktree unlock` comes before removing it.
 - It refuses a folder where the person never accepted the trust prompt. With an empty prompt it
   starts an idle session, without an error.
 - A new git repository inside a trusted one is not trusted either, so an agent cannot try `--bg` in a
   throwaway folder until the owner accepts the prompt there.
-- **`--model` and `--effort`, seen only with `-p` on 2.1.358, not with `--bg`:** an unknown effort is
-  ignored with a warning and the session runs. An unknown model starts the session, which then ends
-  with the reason as its only answer. Haiku takes `max` without a warning. Each `assistant` line in
-  the file says the `message.model` and `effort` it used.
+- **`--model` and `--effort`, on 2.1.358:** `--bg --model=haiku` works. The rest was seen only with
+  `-p`: an unknown effort is ignored with a warning and the session runs. An unknown model starts the
+  session, which then ends with the reason as its only answer. Haiku takes `max` without a warning.
+  Each `assistant` line in the file says the `message.model` and `effort` it used.
 - To continue one, use `claude --bg --resume <id>`, with no other option: any option, or a session
   whose process is alive, makes a copy instead. `claude stop <id>` first avoids the copy.
 - **After `claude stop`, wait before resuming.** If a terminal had it open with `claude attach`, or

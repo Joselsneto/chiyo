@@ -84,6 +84,24 @@ Texts longer than 12,000 characters are cut, and the screen says so.
 
 Chiyo itself never changes a project's files or a session's.
 
+## A factory of agents in each project
+
+Each project can have its own agents, connected by belts. You give the factory a task, each agent does
+its part, and its result goes to the next one.
+
+- **The run starts with your click, and the belts you drew send the other prompts.** Each agent is a
+  normal Claude Code session, with the permissions you already set, and you can open and answer it.
+- A belt can always carry, or only for one outcome, such as `approved` or `changes`. The agent is asked
+  to say which. If it does not, you choose.
+- An agent with several results on the way waits for all of them. Branches work at the same time.
+- An agent works at most 3 times in a run by itself. Then the run stops and asks you.
+- An agent can also wait for your approval before its result moves on.
+- The work goes from agent to agent in the same worktree when there is one line to follow. Branches get
+  one worktree each. Agents are told to commit there, and not to push unless your instructions say so.
+- With Chiyo closed, the agents at work finish, but no other starts until you open it again.
+
+Chiyo keeps each factory, with its last 10 runs, in a file of its own, in its settings folder.
+
 ## Running the factory
 
 The work is done by [pstack](https://github.com/cursor/plugins/tree/main/pstack), which is already

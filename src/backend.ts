@@ -4,6 +4,7 @@ import { sendNotification } from "@tauri-apps/plugin-notification";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
+import { parseFactory, type FactoryRecord } from "./domain/factory";
 import { parsePullRequests } from "./domain/github";
 import type {
   Choice,
@@ -20,12 +21,15 @@ import type {
 } from "./domain/types";
 import {
   checkChosen,
+  claudeId,
   parseChosen,
   parseLiveSessions,
   readConversation,
   readSession,
   sendReply,
   START_CHOICES,
+  startedId,
+  stopSession,
   type LiveSessions,
   type RawSession,
 } from "./providers";
@@ -38,7 +42,13 @@ export interface Backend {
   removeProject(path: string): Promise<Project[]>;
   /** Read once for all projects. Null if no provider can tell. */
   liveSessions(): Promise<LiveSessions | null>;
-  sessions(path: string, now: number, live: LiveSessions | null): Promise<Session[]>;
+  /** The most recent ones, and those in `keep` however old. An id there can be just its beginning. */
+  sessions(
+    path: string,
+    now: number,
+    live: LiveSessions | null,
+    keep: string[],
+  ): Promise<Session[]>;
   /** Slower than `sessions` and goes further back. Only for a project the person is looking at. */
   history(path: string, now: number, live: LiveSessions | null): Promise<History>;
   /** Only for a session the person has open. */
@@ -49,10 +59,19 @@ export interface Backend {
   /** What was chosen for the last session, for the next one to start from. */
   loadChosen(): Chosen;
   saveChosen(chosen: Chosen): void;
-  /** Resolves once the agent is running on its own. Throws the reason in plain language. */
-  startSession(path: string, prompt: string, chosen: Chosen): Promise<void>;
+  /**
+   * Resolves once the agent is running on its own, with the beginning of its session's id.
+   * Throws the reason in plain language.
+   */
+  startSession(path: string, prompt: string, chosen: Chosen): Promise<string>;
+  /** Ends the agent. Its conversation stays. Throws if it may still be running. */
+  stopSession(id: string): Promise<void>;
   /** Same as `startSession`, for a session that already exists. */
   reply(reply: Reply, prompt: string): Promise<void>;
+  /** What Chiyo keeps about a project's factory. Throws if it cannot be understood. */
+  loadFactory(path: string): Promise<FactoryRecord>;
+  /** False, without saving it, if it does not come right after the version that is stored. */
+  saveFactory(path: string, record: FactoryRecord): Promise<boolean>;
   pullRequests(path: string): Promise<PullRequest[]>;
   openUrl(url: string): Promise<void>;
   /** Shows it outside the window, where the system has a place for it. */
@@ -79,6 +98,8 @@ async function liveSessions(): Promise<LiveSessions | null> {
   }
 }
 
+const stop = (id: string) => invoke<void>("stop_claude_session", { id });
+
 const readFurther = (file: string) => invoke<string[]>("read_further", { file });
 
 const nativeBackend: Backend = {
@@ -89,8 +110,8 @@ const nativeBackend: Backend = {
   },
   removeProject: (path) => invoke("remove_project", { path }),
   liveSessions,
-  async sessions(path, now, live) {
-    const raw = await invoke<RawSession[]>("read_sessions", { path });
+  async sessions(path, now, live, keep) {
+    const raw = await invoke<RawSession[]>("read_sessions", { path, keep: keep.map(claudeId) });
     const sessions = await Promise.all(
       raw.map((session) => readSession(session, now, live, readFurther)),
     );
@@ -119,14 +140,17 @@ const nativeBackend: Backend = {
   loadChosen: () => parseChosen(localStorage.getItem(CHOSEN_KEY)),
   saveChosen: (chosen) => localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen)),
   startSession: async (path, prompt, chosen) =>
-    invoke("start_claude_session", { path, prompt, ...checkChosen(chosen) }),
+    startedId(await invoke("start_claude_session", { path, prompt, ...checkChosen(chosen) })),
+  stopSession: (id) => stopSession(id, { live: liveSessions, stop }),
   reply: (reply, prompt) =>
     sendReply(reply, prompt, {
       live: liveSessions,
-      stop: (id) => invoke("stop_claude_session", { id }),
+      stop,
       resume: ({ id, cwd }, text) =>
         invoke("resume_claude_session", { path: cwd, id, prompt: text }),
     }),
+  loadFactory: async (path) => parseFactory(await invoke("load_factory", { path })),
+  saveFactory: (path, record) => invoke("save_factory", { path, record }),
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
   openUrl,
   showWaitingCount: (count) => invoke("show_waiting_count", { count }),
