@@ -77,9 +77,11 @@ function toSession(one: DemoSession): Session {
 }
 
 /** The first time it finds something to fix, and the second time it does not. */
-function answerTo(prompt: string): string {
+function answerTo(
+  prompt: string,
+  isFirstTime = !prompt.includes("## Your own result"),
+): string {
   const outcomes = [...prompt.matchAll(/`Outcome: ([^`]+)`/g)].map((match) => match[1]);
-  const isFirstTime = !prompt.includes("## Your own result");
   const outcome = isFirstTime ? outcomes[0] : outcomes.at(-1);
   return [
     isFirstTime
@@ -100,7 +102,7 @@ export const demoSessions = {
   /** False if it is not one of these. */
   reply(id: string, prompt: string): boolean {
     const session = sessions.get(id);
-    if (session) ask(session, prompt, answerTo(prompt), Date.now());
+    if (session) ask(session, prompt, answerTo(prompt, false), Date.now());
     return session !== undefined;
   },
   stop(id: string) {
