@@ -1,4 +1,5 @@
 import { pausedUntil, reaches, sessionOf, type Factory, type Run, type Step } from "./domain/factory";
+import { canDecide } from "./domain/factory-run";
 import { timeOfDay } from "./domain/time";
 import type { Session, Status } from "./domain/types";
 import { routeId } from "./floorPlan";
@@ -14,10 +15,11 @@ export interface MachineState {
 
 const IDLE: MachineState = { status: "idle", label: "Idle", box: null };
 
-/** The one that is open, or else the last. Of two open ones, the later waits for the one before. */
+/** Of several turns, the first that waits for the person, or else the first open one, or the last. */
 export const stepNowOf = (run: Run | null, agentId: string): Step | null => {
   const own = run?.steps.filter((step) => step.agentId === agentId) ?? [];
-  return own.find(({ state }) => state !== "done") ?? own.at(-1) ?? null;
+  const isForPerson = (step: Step) => canDecide(step) && step.state !== "paused";
+  return own.find(isForPerson) ?? own.find(({ state }) => state !== "done") ?? own.at(-1) ?? null;
 };
 
 /** `chat` is the agent's session outside a run. It only shows while the run does not need it. */
