@@ -43,8 +43,8 @@ open. It shows the commit that **Merge** would merge, and says so if a newer one
 GitHub sends at most 300 files, and not every line of very long changes: Chiyo says how much is missing,
 and **Open PR** has the rest.
 
-**Merge**, on a PR that waits for you, asks once more and then merges it on GitHub, the way you usually
-merge in that repository. It merges the commit Chiyo showed you: if there is a newer one, GitHub refuses.
+**Merge**, on a PR that waits for you, asks once more and then squashes it into one commit on
+GitHub. It merges the commit Chiyo showed you: if there is a newer one, GitHub refuses.
 The repository's rules still apply, and the branches on your computer stay as they are.
 
 **Dismiss** takes a session you have already seen off the board until it has new activity.
