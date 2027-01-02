@@ -120,7 +120,24 @@ export interface PullRequest {
   verification: Verification;
   /** The latest one when it was read, so that only what the person saw can be merged. */
   commit: string;
+  /** The commit that its changes are compared with. */
+  base: string;
+  /** All that it changes, to notice when GitHub does not send everything. */
+  changedFiles: number;
+  additions: number;
+  deletions: number;
   updatedAt: number;
+}
+
+/** What a PR does to one file. */
+export interface FileChange {
+  path: string;
+  /** What happened to the whole file, in plain language. Null if it was only edited. */
+  note: string | null;
+  /** Null if GitHub did not say how many lines changed. */
+  counts: { additions: number; deletions: number } | null;
+  /** The changed lines, as `parsePatch` reads them. Null if GitHub did not send them. */
+  patch: string | null;
 }
 
 export type Status = "waiting" | "problem" | "working" | "idle";

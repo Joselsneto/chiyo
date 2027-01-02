@@ -18,6 +18,10 @@ const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   checks: "green",
   verification: "none",
   commit: "0514bb7",
+  base: "523469f",
+  changedFiles: 3,
+  additions: 20,
+  deletions: 10,
   updatedAt: NOW - MINUTE,
   ...over,
 });

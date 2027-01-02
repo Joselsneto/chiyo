@@ -62,11 +62,17 @@ it("refuses a stored factory it does not understand, instead of starting from an
   }
 });
 
-it("merges a PR only at the commit the person saw", async () => {
+it("reads the changes of a PR, and merges it, only at the commit the person saw", async () => {
   invoke.mockResolvedValueOnce(
-    JSON.stringify([{ number: 7, updatedAt: "2027-01-02T12:00:00Z", headRefOid: "0514bb7", labels: [] }]),
+    JSON.stringify([{ number: 7, updatedAt: "2027-01-02T12:00:00Z", baseRefOid: "523469f", headRefOid: "0514bb7", labels: [] }]),
   );
   const [pr] = await backend.pullRequests("/game");
+  invoke.mockResolvedValueOnce("[]");
+  await backend.changes("/game", pr!);
+  expect(invoke.mock.lastCall).toEqual([
+    "read_changes",
+    { path: "/game", base: "523469f", commit: "0514bb7" },
+  ]);
   await backend.mergePullRequest("/game", pr!);
   expect(invoke.mock.lastCall).toEqual([
     "merge_pull_request",

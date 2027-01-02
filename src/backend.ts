@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
+import { parseChanges } from "./domain/changes";
 import { parseDismissed } from "./domain/dismissed";
 import { parseFactory, type FactoryRecord } from "./domain/factory";
 import { parsePullRequests } from "./domain/github";
@@ -10,6 +11,7 @@ import type {
   Choice,
   Chosen,
   Dismissed,
+  FileChange,
   History,
   Project,
   PullRequest,
@@ -76,6 +78,11 @@ export interface Backend {
   /** False, without saving it, if it does not come right after the version that is stored. */
   saveFactory(path: string, record: FactoryRecord): Promise<boolean>;
   pullRequests(path: string): Promise<PullRequest[]>;
+  /**
+   * The files that the PR changes, at the commit that was read and not at a newer one. Some can be
+   * missing: see `whatIsMissing`. Slow and large, so only for a PR the person has open.
+   */
+  changes(path: string, pr: PullRequest): Promise<FileChange[]>;
   /**
    * Only for a click of the person. Throws if GitHub refuses it, as it does when the PR is no longer
    * at the commit that was read.
@@ -162,6 +169,8 @@ const nativeBackend: Backend = {
   loadFactory: async (path) => parseFactory(await invoke("load_factory", { path })),
   saveFactory: (path, record) => invoke("save_factory", { path, record }),
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
+  changes: async (path, pr) =>
+    parseChanges(await invoke("read_changes", { path, base: pr.base, commit: pr.commit }), pr),
   mergePullRequest: (path, { number, commit }) =>
     invoke("merge_pull_request", { path, number, commit }),
   openUrl,

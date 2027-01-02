@@ -27,6 +27,11 @@
   without leaving the board. It asks once more, because a merge cannot be taken back, and it
   merges only the commit that was on the screen, because the board can be a minute old. No factory,
   agent or timer may call it.
+- **A PR's changes come from GitHub's comparison of two commits:** it is the one way that shows exactly the
+  commit that **Merge** uses. `gh pr diff` takes no commit, and the commit may not be on the computer for
+  `git diff`. It stops at 300 files, leaves out long patches, and in a very large PR sends the last files
+  as `+0 −0`, all without an error. So the screen compares the files and lines that came with what the
+  PR says, and tells how much is missing.
 - **pstack as the orchestrator:** instead of building one, we use the `autopilot-stack` playbook,
   which stops at "PR verified".
 - **CI on Linux, not macOS:** GitHub can run out of macOS machines, and then a job fails without

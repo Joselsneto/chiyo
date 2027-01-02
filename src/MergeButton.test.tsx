@@ -34,10 +34,10 @@ afterEach(async () => {
 it("asks before merging, and a second Enter cancels", async () => {
   const merge = vi.spyOn(backend, "mergePullRequest");
   await click("Merge");
-  expect(buttons()).toEqual(["Open PR", "Confirm merge", "Cancel"]);
+  expect(buttons()).toEqual(["Changes", "Open PR", "Confirm merge", "Cancel"]);
   expect(document.activeElement!.textContent).toBe("Cancel");
   await click("Cancel");
-  expect(buttons()).toEqual(["Open PR", "Merge"]);
+  expect(buttons()).toEqual(["Changes", "Open PR", "Merge"]);
   expect(document.activeElement!.textContent).toBe("Merge");
   expect(merge).not.toHaveBeenCalled();
 });
@@ -50,7 +50,7 @@ it("asks again when a new commit arrives", async () => {
     path === PATH ? [{ ...pr!, commit: "newer" }] : [],
   );
   await wait(65_000);
-  expect(buttons()).toEqual(["Open PR", "Merge"]);
+  expect(buttons()).toEqual(["Changes", "Open PR", "Merge"]);
 });
 
 const refresh = () =>
@@ -62,7 +62,7 @@ it("says why GitHub refused, until the person refreshes or tries again", async (
   await click("Merge");
   await click("Confirm merge");
   expect(alert()).toBe("#42 in plant-catalog. GitHub: not allowed");
-  expect(buttons()).toEqual(["Open PR", "Merge"]);
+  expect(buttons()).toEqual(["Changes", "Open PR", "Merge"]);
 
   merge.mockReturnValue(new Promise(() => {}));
   await click("Merge");
@@ -140,7 +140,7 @@ it("takes the PR off the board, also when an older read ends later", async () =>
   isSlow = false;
   await click("Merge");
   await click("Confirm merge");
-  expect(buttons()).toEqual(["Open PR", "Merging…", "Cancel"]);
+  expect(buttons()).toEqual(["Changes", "Open PR", "Merging…", "Cancel"]);
   await wait(1_500);
   expect(merge).toHaveBeenCalledOnce();
   expect(row()).toBeUndefined();

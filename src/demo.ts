@@ -1,6 +1,6 @@
 import type { Backend } from "./backend";
 import { demoFactories, demoSessions } from "./demo-factory";
-import type { Chosen, Message, Project, PullRequest, Session } from "./domain/types";
+import type { Chosen, FileChange, Message, Project, PullRequest, Session } from "./domain/types";
 import { START_CHOICES, type LiveSessions } from "./providers";
 
 /** Made-up data, to see and test the screen without real projects. */
@@ -77,6 +77,59 @@ const DEMO_PAGE = 10;
 const DEMO_ANSWER_MS = 8_000;
 const DEMO_MERGE_MS = 1_000;
 
+/** The same for every PR. */
+const CHANGES: FileChange[] = [
+  {
+    path: "src/search/filters.ts",
+    note: null,
+    counts: { additions: 5, deletions: 2 },
+    patch: `@@ -12,7 +12,9 @@ export interface Plant {
+ /** What the person can filter by. */
+ export interface Filters {
+   name: string;
+-  light: boolean;
++  light: "shade" | "half" | "sun" | null;
++  /** In days. */
++  wateredEvery: number | null;
+ }
+ 
+ export const NO_FILTERS: Filters = {
+@@ -31,4 +33,5 @@ export function matches(plant: Plant, filters: Filters): boolean {
+   if (!plant.name.includes(filters.name)) return false;
+-  return !filters.light || plant.light;
++  if (filters.light && plant.light !== filters.light) return false;
++  return filters.wateredEvery === null || plant.wateredEvery >= filters.wateredEvery;
+ }`,
+  },
+  {
+    path: "src/search/filters.test.ts",
+    note: "new",
+    counts: { additions: 4, deletions: 0 },
+    patch: `@@ -0,0 +1,4 @@
++it("keeps only the plants that live in the shade", () => {
++  const found = PLANTS.filter((plant) => matches(plant, { ...NO_FILTERS, light: "shade" }));
++  expect(found.map(({ name }) => name)).toEqual(["Fern", "Peace lily"]);
++});
+\\ No newline at end of file`,
+  },
+  {
+    path: "src/search/old-filters.ts",
+    note: "deleted",
+    counts: { additions: 0, deletions: 2 },
+    patch: `@@ -1,2 +0,0 @@
+-// Kept until the new filters are ready.
+-export const byName = (name: string) => (plant: Plant) => plant.name.includes(name);`,
+  },
+  {
+    path: "src/search/SearchField.tsx",
+    note: "renamed from src/search/Field.tsx",
+    counts: { additions: 0, deletions: 0 },
+    patch: null,
+  },
+  { path: "public/photos/fern.webp", note: "new", counts: { additions: 0, deletions: 0 }, patch: null },
+  { path: "data/plants.json", note: null, counts: { additions: 21_480, deletions: 0 }, patch: null },
+];
+
 const DEMO: Record<string, DemoProject> = {
   "plant-catalog": {
     prs: [[42, "feat(search): filter by light and watering", 18, { verification: "verified" }]],
@@ -112,7 +165,7 @@ const DEMO: Record<string, DemoProject> = {
     ],
   },
   "tide-clock": {
-    prs: [[23, "fix(tides): use the time zone of the beach", 26, { verification: "expired" }]],
+    prs: [[23, "fix(tides): use the time zone of the beach", 26, { verification: "expired", changedFiles: 320 }]],
   },
   "recipe-box": {},
   "bike-routes": {},
@@ -235,10 +288,15 @@ export const demoBackend: Backend = {
       checks: "green",
       verification: "none",
       commit: `${number}`,
+      base: "main",
+      changedFiles: CHANGES.length,
+      additions: 21_489,
+      deletions: 4,
       updatedAt: Date.now() - minutesAgo * MINUTE,
       ...over,
     }));
   },
+  changes: async () => CHANGES,
   async mergePullRequest(path, { number }) {
     await new Promise((done) => setTimeout(done, DEMO_MERGE_MS));
     const demo = demoOf(path);
