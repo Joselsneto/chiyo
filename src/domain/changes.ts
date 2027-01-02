@@ -1,4 +1,4 @@
-import type { FileChange } from "./types";
+import type { FileChange, PullRequest } from "./types";
 
 /** One file of GitHub's comparison. The list in Rust must match this one. */
 interface RawFile {
@@ -21,15 +21,33 @@ export interface Line {
   text: string;
 }
 
-export function parseChanges(json: string): FileChange[] {
+/** What the PR says that it changes in all. */
+type Totals = Pick<PullRequest, "changedFiles" | "additions" | "deletions">;
+
+export function parseChanges(json: string, totals: Totals): FileChange[] {
   const raw = JSON.parse(json) as RawFile[];
+  // When there is too much to compare, GitHub sends the last files as if no line of them changed.
+  const isComplete = linesOf(raw) >= linesOf([totals]);
   return raw.map((file) => ({
     path: file.filename,
     note: noteOf(file),
-    additions: file.additions,
-    deletions: file.deletions,
+    counts: isComplete || file.patch !== null || linesOf([file]) > 0 ? countsOf(file) : null,
     patch: file.patch,
   }));
+}
+
+const countsOf = ({ additions, deletions }: RawFile) => ({ additions, deletions });
+
+const linesOf = (all: { additions: number; deletions: number }[]) =>
+  all.reduce((sum, { additions, deletions }) => sum + additions + deletions, 0);
+
+/** What GitHub did not send, which it does not say. Null if everything came. */
+export function whatIsMissing(files: FileChange[], totals: Totals): string | null {
+  const missing = totals.changedFiles - files.length;
+  if (missing > 0) return `${missing} of the ${totals.changedFiles} files`;
+  const shown = files.flatMap(({ counts, patch }) => (counts && patch !== null ? [counts] : []));
+  const lines = linesOf([totals]) - linesOf(shown);
+  return lines > 0 ? `${lines} of the ${linesOf([totals])} changed lines` : null;
 }
 
 function noteOf({ status, previous_filename }: RawFile): string | null {
@@ -47,8 +65,9 @@ function noteOf({ status, previous_filename }: RawFile): string | null {
 }
 
 /** Why a file has no lines to show. */
-export function whyNoLines({ additions, deletions }: FileChange): string {
-  return additions + deletions > 0
+export function whyNoLines({ counts }: FileChange): string {
+  if (!counts) return "GitHub did not say what changed in it. Use Open PR to see it.";
+  return linesOf([counts]) > 0
     ? "GitHub did not send its lines, because they are too many. Use Open PR to see them."
     : "No line of text changed, as in an image, an empty file or one that was only renamed.";
 }

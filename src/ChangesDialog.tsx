@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { backend } from "./backend";
-import { parsePatch, whyNoLines, type Line } from "./domain/changes";
+import { parsePatch, whatIsMissing, whyNoLines, type Line } from "./domain/changes";
 import type { FileChange, Project, PullRequest } from "./domain/types";
 import { useAction } from "./useAction";
 
@@ -36,7 +36,7 @@ export function ChangesDialog(props: {
     // Only when it opens. After that, only the person's clicks read.
   }, []);
 
-  const missing = files ? pr.changedFiles - files.length : 0;
+  const missing = files && whatIsMissing(files, pr);
   return (
     <dialog ref={dialog} className="session" aria-labelledby="changes-title" onClose={onClose}>
       <div className="heading">
@@ -67,10 +67,9 @@ export function ChangesDialog(props: {
           </button>
         </div>
       )}
-      {missing > 0 && (
+      {missing && (
         <p className="incomplete" role="status">
-          {missing} of the {pr.changedFiles} files are missing here, because GitHub did not send them.
-          Use Open PR to see them all.
+          {missing} are missing here, because GitHub did not send them. Use Open PR to see them all.
         </p>
       )}
       {error && (
@@ -87,7 +86,7 @@ export function ChangesDialog(props: {
       {/* Focusable so that the keyboard can scroll it. */}
       <div ref={list} className="changes" role="region" aria-label="Changed files" tabIndex={0}>
         {busy && <p className="muted">Reading the changes…</p>}
-        {files?.length === 0 && missing <= 0 && <p className="muted">It changes no files.</p>}
+        {files?.length === 0 && !missing && <p className="muted">It changes no files.</p>}
         {files?.map((file) => <ChangedFile key={file.path} file={file} />)}
       </div>
     </dialog>
@@ -95,7 +94,7 @@ export function ChangesDialog(props: {
 }
 
 function ChangedFile({ file }: { file: FileChange }) {
-  const { path, note, additions, deletions, patch } = file;
+  const { path, note, counts, patch } = file;
   const [isOpen, setIsOpen] = useState(false);
   return (
     <details onToggle={(event) => setIsOpen(event.currentTarget.open)}>
@@ -103,12 +102,18 @@ function ChangedFile({ file }: { file: FileChange }) {
         <span className="path">
           {path} {note && <span className="muted">{note}</span>}
         </span>
-        <span className="count" data-kind="added">
-          +{additions}
-        </span>
-        <span className="count" data-kind="removed">
-          −{deletions}
-        </span>
+        {counts ? (
+          <>
+            <span className="count" data-kind="added">
+              +{counts.additions}
+            </span>
+            <span className="count" data-kind="removed">
+              −{counts.deletions}
+            </span>
+          </>
+        ) : (
+          <span className="muted">not sent</span>
+        )}
       </summary>
       {/* Drawn only now, because all the files at once would freeze the screen. */}
       {isOpen && (patch === null ? <p className="muted">{whyNoLines(file)}</p> : <Lines patch={patch} />)}

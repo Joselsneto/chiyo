@@ -82,8 +82,7 @@ const CHANGES: FileChange[] = [
   {
     path: "src/search/filters.ts",
     note: null,
-    additions: 5,
-    deletions: 2,
+    counts: { additions: 5, deletions: 2 },
     patch: `@@ -12,7 +12,9 @@ export interface Plant {
  /** What the person can filter by. */
  export interface Filters {
@@ -105,8 +104,7 @@ const CHANGES: FileChange[] = [
   {
     path: "src/search/filters.test.ts",
     note: "new",
-    additions: 4,
-    deletions: 0,
+    counts: { additions: 4, deletions: 0 },
     patch: `@@ -0,0 +1,4 @@
 +it("keeps only the plants that live in the shade", () => {
 +  const found = PLANTS.filter((plant) => matches(plant, { ...NO_FILTERS, light: "shade" }));
@@ -117,8 +115,7 @@ const CHANGES: FileChange[] = [
   {
     path: "src/search/old-filters.ts",
     note: "deleted",
-    additions: 0,
-    deletions: 2,
+    counts: { additions: 0, deletions: 2 },
     patch: `@@ -1,2 +0,0 @@
 -// Kept until the new filters are ready.
 -export const byName = (name: string) => (plant: Plant) => plant.name.includes(name);`,
@@ -126,12 +123,11 @@ const CHANGES: FileChange[] = [
   {
     path: "src/search/SearchField.tsx",
     note: "renamed from src/search/Field.tsx",
-    additions: 0,
-    deletions: 0,
+    counts: { additions: 0, deletions: 0 },
     patch: null,
   },
-  { path: "public/photos/fern.webp", note: "new", additions: 0, deletions: 0, patch: null },
-  { path: "data/plants.json", note: null, additions: 21_480, deletions: 0, patch: null },
+  { path: "public/photos/fern.webp", note: "new", counts: { additions: 0, deletions: 0 }, patch: null },
+  { path: "data/plants.json", note: null, counts: { additions: 21_480, deletions: 0 }, patch: null },
 ];
 
 const DEMO: Record<string, DemoProject> = {
@@ -294,6 +290,8 @@ export const demoBackend: Backend = {
       commit: `${number}`,
       base: "main",
       changedFiles: CHANGES.length,
+      additions: 21_489,
+      deletions: 4,
       updatedAt: Date.now() - minutesAgo * MINUTE,
       ...over,
     }));

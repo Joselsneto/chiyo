@@ -4,7 +4,7 @@ use crate::shell;
 
 /// Must match `RawPullRequest` in `src/domain/github.ts`.
 const FIELDS: &str = "number,title,url,isDraft,mergeable,updatedAt,baseRefOid,headRefOid,\
-    changedFiles,labels,statusCheckRollup";
+    additions,deletions,changedFiles,labels,statusCheckRollup";
 /// Must match `RawFile` in `src/domain/changes.ts`. The rest, such as the commits, would only make
 /// the answer larger.
 const FILE_FIELDS: &str =
@@ -22,8 +22,15 @@ pub fn read(path: &str) -> Result<String, String> {
 /// Not `gh pr diff`, which takes no commit and could show one that is not on the screen.
 /// GitHub stops at 300 files without saying so.
 pub fn changes(path: &str, base: &str, commit: &str) -> Result<String, String> {
-    let address = format!("repos/{{owner}}/{{repo}}/compare/{base}...{commit}");
-    gh(path, &["api", &address, "--jq", FILE_FIELDS])
+    gh(
+        path,
+        &["api", &comparison(base, commit), "--jq", FILE_FIELDS],
+    )
+}
+
+/// `gh` fills in the owner and the repository.
+fn comparison(base: &str, commit: &str) -> String {
+    format!("repos/{{owner}}/{{repo}}/compare/{base}...{commit}")
 }
 
 /// Merges on GitHub only: the branches and files on this computer stay as they are. It never uses
@@ -94,6 +101,14 @@ mod tests {
         assert_eq!(
             explain(stderr),
             "GitHub: Pull request a/b#7 is not mergeable: the base branch policy prohibits the merge."
+        );
+    }
+
+    #[test]
+    fn compares_from_the_base_to_the_commit() {
+        assert_eq!(
+            comparison("523469f", "0514bb7"),
+            "repos/{owner}/{repo}/compare/523469f...0514bb7"
         );
     }
 

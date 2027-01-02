@@ -79,8 +79,8 @@ export interface Backend {
   saveFactory(path: string, record: FactoryRecord): Promise<boolean>;
   pullRequests(path: string): Promise<PullRequest[]>;
   /**
-   * The files that the PR changes, at the commit that was read and not at a newer one. It can be fewer
-   * than `changedFiles`. Slow and large, so only for a PR the person has open.
+   * The files that the PR changes, at the commit that was read and not at a newer one. Some can be
+   * missing: see `whatIsMissing`. Slow and large, so only for a PR the person has open.
    */
   changes(path: string, pr: PullRequest): Promise<FileChange[]>;
   /**
@@ -169,8 +169,8 @@ const nativeBackend: Backend = {
   loadFactory: async (path) => parseFactory(await invoke("load_factory", { path })),
   saveFactory: (path, record) => invoke("save_factory", { path, record }),
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
-  changes: async (path, { base, commit }) =>
-    parseChanges(await invoke("read_changes", { path, base, commit })),
+  changes: async (path, pr) =>
+    parseChanges(await invoke("read_changes", { path, base: pr.base, commit: pr.commit }), pr),
   mergePullRequest: (path, { number, commit }) =>
     invoke("merge_pull_request", { path, number, commit }),
   openUrl,

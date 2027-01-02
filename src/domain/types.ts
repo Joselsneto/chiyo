@@ -122,8 +122,10 @@ export interface PullRequest {
   commit: string;
   /** The commit that its changes are compared with. */
   base: string;
-  /** How many files it changes, to notice when GitHub does not send them all. */
+  /** All that it changes, to notice when GitHub does not send everything. */
   changedFiles: number;
+  additions: number;
+  deletions: number;
   updatedAt: number;
 }
 
@@ -132,8 +134,8 @@ export interface FileChange {
   path: string;
   /** What happened to the whole file, in plain language. Null if it was only edited. */
   note: string | null;
-  additions: number;
-  deletions: number;
+  /** Null if GitHub did not say how many lines changed. */
+  counts: { additions: number; deletions: number } | null;
   /** The changed lines, as `parsePatch` reads them. Null if GitHub did not send them. */
   patch: string | null;
 }

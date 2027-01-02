@@ -38,6 +38,8 @@ const parse = (over: object) =>
         baseRefOid: "523469f",
         headRefOid: "0514bb7",
         changedFiles: 3,
+        additions: 20,
+        deletions: 10,
         labels: [],
         statusCheckRollup: null,
         ...over,
@@ -53,6 +55,8 @@ it("converts the gh response", () => {
     commit: "0514bb7",
     base: "523469f",
     changedFiles: 3,
+    additions: 20,
+    deletions: 10,
   });
 });
 

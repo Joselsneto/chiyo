@@ -11,6 +11,8 @@ interface RawPullRequest {
   baseRefOid: string;
   headRefOid: string;
   changedFiles: number;
+  additions: number;
+  deletions: number;
   labels: { name: string }[];
   /** Only has the checks of the PR's latest commit. */
   statusCheckRollup: RawCheck[] | null;
@@ -42,6 +44,8 @@ export function parsePullRequests(json: string): PullRequest[] {
     commit: pr.headRefOid,
     base: pr.baseRefOid,
     changedFiles: pr.changedFiles,
+    additions: pr.additions,
+    deletions: pr.deletions,
     updatedAt: Date.parse(pr.updatedAt),
   }));
 }

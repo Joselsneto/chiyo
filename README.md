@@ -40,8 +40,8 @@ leaves behind. `scripts/verified.sh <PR> <commit>` adds both, and works in any r
 
 **Changes**, on a PR that waits for you, shows the files it changes, and the lines of each one that you
 open. It shows the commit that **Merge** would merge, and says so if a newer one arrives meanwhile.
-GitHub sends at most 300 files, and not the lines of very long changes: Chiyo says what is missing, and
-**Open PR** has the rest.
+GitHub sends at most 300 files, and not every line of very long changes: Chiyo says how much is missing,
+and **Open PR** has the rest.
 
 **Merge**, on a PR that waits for you, asks once more and then merges it on GitHub, the way you usually
 merge in that repository. It merges the commit Chiyo showed you: if there is a newer one, GitHub refuses.
