@@ -1,10 +1,11 @@
-import { expect, it } from "vitest";
-import { parseLiveSessions, parseSession, type RawSession } from ".";
+import { expect, it, vi } from "vitest";
+import { parseLiveSessions, parseSession, readSession, type RawSession } from ".";
 
 const raw = (provider: RawSession["provider"], line: object): RawSession => ({
   provider,
   id: "same",
   cwd: "/projects/game",
+  file: "/sessions/same.jsonl",
   modifiedMs: 0,
   subagentModifiedMs: null,
   lines: [JSON.stringify(line)],
@@ -32,4 +33,20 @@ it("offers an answer only for the provider that takes it", () => {
     { id: "same", cwd: "/projects/game", lastMessage: null },
     null,
   ]);
+});
+
+it("reads further back only when metadata hides every message", async () => {
+  const metadata = { type: "attachment", attachment: { type: "prompt_snapshot" } };
+  const hidden = raw("claude-code", metadata);
+  const readFurther = vi.fn(async () => [...claude.lines, ...hidden.lines]);
+  const read = (session: RawSession) => readSession(session, 0, null, readFurther);
+
+  expect(await read(claude)).toMatchObject({ title: "Fix login" });
+  expect(readFurther).not.toHaveBeenCalled();
+
+  expect(await read(hidden)).toMatchObject({ title: "Fix login", state: "working" });
+  expect(readFurther).toHaveBeenCalledExactlyOnceWith("/sessions/same.jsonl");
+
+  readFurther.mockRejectedValueOnce(new Error("the file is gone"));
+  expect(await read(hidden)).toBeNull();
 });

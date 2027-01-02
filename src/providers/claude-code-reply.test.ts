@@ -21,6 +21,7 @@ const raw = (lines: string[]): RawSession => ({
   provider: "claude-code",
   id: ID,
   cwd: "/projects/game",
+  file: "/sessions/abc.jsonl",
   modifiedMs: 0,
   subagentModifiedMs: null,
   lines,

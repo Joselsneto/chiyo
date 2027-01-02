@@ -42,6 +42,7 @@ const raw = (lines: string[], over: Partial<RawSession> = {}): RawSession => ({
   provider: "codex",
   id: "abc",
   cwd: "/projects/game",
+  file: "/sessions/abc.jsonl",
   modifiedMs: NOW - 1000,
   subagentModifiedMs: null,
   lines: [header, ...lines],

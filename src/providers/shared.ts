@@ -5,6 +5,8 @@ export interface RawSession {
   provider: "claude-code" | "codex";
   id: string;
   cwd: string;
+  /** Where it was read from, to read more of it. */
+  file: string;
   modifiedMs: number;
   /** Last write by a subagent of this session, if any. */
   subagentModifiedMs: number | null;
