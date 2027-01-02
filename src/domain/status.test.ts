@@ -25,6 +25,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   branch: "level",
   lastActivity: NOW - MINUTE,
   resumeCommand: "claude --resume s1",
+  reply: null,
   ...over,
 });
 

@@ -1,10 +1,11 @@
-import type { Session, SessionState } from "../domain/types";
+import type { Reply, Session, SessionState } from "../domain/types";
 import {
   isRecord,
   parseRecord,
   shellQuote,
   STALLED_AFTER_MS,
   toTitle,
+  type LiveSessions,
   type LiveStates,
   type RawSession,
 } from "./shared";
@@ -30,6 +31,7 @@ interface Block {
   text?: string;
   name?: string;
   id?: string;
+  input?: unknown;
   tool_use_id?: string;
 }
 
@@ -79,6 +81,8 @@ export function parseSession(raw: RawSession, now: number, live: LiveStates): Se
     branch,
     lastActivity,
     resumeCommand: `cd ${shellQuote(raw.cwd)} && claude --resume ${raw.id}`,
+    // Depends on who has it open, not on the file: see `findReply`.
+    reply: null,
   };
 }
 
@@ -154,4 +158,107 @@ function toBlocks(content: unknown): Block[] {
   if (typeof content === "string") return [{ type: "text", text: content }];
   if (!Array.isArray(content)) return [];
   return content.filter((block): block is Block => isRecord(block) && typeof block.type === "string");
+}
+
+export function parseLiveSessions(output: string): LiveSessions {
+  const agents: unknown = JSON.parse(output);
+  const background = new Set<string>();
+  const waiting = new Set<string>();
+  const openElsewhere = new Set<string>();
+  for (const agent of Array.isArray(agents) ? agents : []) {
+    if (!isRecord(agent) || typeof agent.sessionId !== "string") continue;
+    (agent.kind === "background" ? background : openElsewhere).add(agent.sessionId);
+    if (agent.status === "waiting") waiting.add(agent.sessionId);
+  }
+  return { states: parseLiveStates(output), background, waiting, openElsewhere };
+}
+
+export function findReply(
+  raw: RawSession,
+  state: SessionState,
+  live: LiveSessions | null,
+): Session["reply"] {
+  // Without knowing who has it open, an answer could split the conversation in two.
+  if (!live || state === "working") return null;
+  if (live.openElsewhere.has(raw.id)) return "open-elsewhere";
+  const { text, pending } = lastMessage(raw.lines);
+  // Claude Code does not always write what it is asking for to the file. An answer from here
+  // would then reach an agent that does not remember asking.
+  if (live.waiting.has(raw.id) && pending.length === 0) return "terminal-only";
+  return { id: raw.id, cwd: raw.cwd, lastMessage: [...text, ...pending].join("\n\n") || null };
+}
+
+/** The last thing the agent wrote, and the actions or questions still without an answer. */
+function lastMessage(lines: string[]): { text: string[]; pending: string[] } {
+  const answered = new Set<string | undefined>();
+  const pending: string[] = [];
+  for (const line of lines.toReversed()) {
+    const data = parseRecord(line);
+    if (!data || data.isSidechain === true || !isRecord(data.message)) continue;
+    const blocks = toBlocks(data.message.content).toReversed();
+    for (const block of blocks) {
+      if (block.type === "tool_result") answered.add(block.tool_use_id);
+      if (data.type !== "assistant") continue;
+      if (block.type === "tool_use" && !answered.has(block.id)) pending.unshift(describe(block));
+      if (block.type === "text" && block.text) return { text: [block.text], pending };
+    }
+    // What came before the person's last request has already been answered.
+    if (data.type === "user" && blocks.some((block) => block.type === "text")) break;
+  }
+  return { text: [], pending };
+}
+
+function describe({ name, input }: Block): string {
+  if (!isRecord(input)) return name ?? "";
+  if (Array.isArray(input.questions)) {
+    return input.questions
+      .filter(isRecord)
+      .map(({ question, options }) => {
+        const labels = Array.isArray(options) ? options.filter(isRecord) : [];
+        return [question, ...labels.map(({ label }) => `- ${label}`)].join("\n");
+      })
+      .join("\n\n");
+  }
+  const detail = input.plan ?? input.command ?? input.file_path ?? input.url;
+  return typeof detail === "string" ? `${name}: ${detail}` : (name ?? "");
+}
+
+/** The commands `sendReply` needs, which only the computer can run. */
+export interface ClaudeCli {
+  live(): Promise<LiveSessions | null>;
+  stop(id: string): Promise<void>;
+  /** Returns what the command printed. */
+  resume(reply: Reply, prompt: string): Promise<string>;
+}
+
+/** After `claude stop`, a session open with `claude attach` still counts as running for a while. */
+const EXIT_MS = 2000;
+
+/** Continues the same conversation, or throws the reason why not in plain language. */
+export async function sendReply(
+  reply: Reply,
+  prompt: string,
+  cli: ClaudeCli,
+  exitMs = EXIT_MS,
+): Promise<void> {
+  const { id } = reply;
+  // The board can be some seconds old.
+  const live = await cli.live();
+  if (!live) throw "Could not check whether this session is open elsewhere. Nothing was sent.";
+  if (live.openElsewhere.has(id)) {
+    throw "This session is now open in a terminal or another app. Nothing was sent. Answer it there.";
+  }
+  if (live.states.get(id) === "working") {
+    throw "Claude Code went back to work on this session. Nothing was sent.";
+  }
+  if (live.background.has(id)) {
+    // Claude Code only continues a session whose process has ended. Otherwise it makes a copy.
+    await cli.stop(id);
+    await new Promise((resolve) => setTimeout(resolve, exitMs));
+  }
+  const output = await cli.resume(reply, prompt);
+  const started = /^backgrounded\W+([0-9a-f]{8})/m.exec(output)?.[1];
+  if (started && !id.startsWith(started)) {
+    throw "This session was opened elsewhere at the same moment, so the answer went to a copy of it. Look for the copy on the board before sending again.";
+  }
 }

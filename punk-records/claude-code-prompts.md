@@ -8,8 +8,15 @@
   starts an idle session, without an error.
 - To continue one, use `claude --bg --resume <id>`, with no other option: any option, or a session
   whose process is alive, makes a copy instead. `claude stop <id>` first avoids the copy.
+- **After `claude stop`, wait before resuming.** If a terminal had it open with `claude attach`, or
+  with `claude --resume`, resuming within 0.1 s still made a copy. After 1.5 s it did not. Nothing in
+  `claude agents --json` tells that a terminal is attached.
+- `--bg` prints the id of the session that got the prompt. Another id means it went to a copy.
 - **A session open in a terminal or in the desktop app cannot be continued from outside.** `--bg`
   makes a copy. `-p --resume` writes to the same file, but the open window never finds out.
 - While one waits for permission, a prompt cancels the action. Only the terminal can approve it:
   `claude --resume <id>` shows the pending request.
+- **The pending question is often missing from the session's file** (2 of 3 tries with
+  `AskUserQuestion` on 2.1.358, and some permission requests), and it is lost if the process is stopped. The agent then gets an
+  answer to something it does not remember asking. Check that the file has it before sending.
 - With an id that does not exist, `--bg --resume` says it worked.

@@ -2,15 +2,15 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { backend } from "./backend";
-import { NewSession } from "./NewSession";
+import { PromptDialog } from "./PromptDialog";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const PROMPT = '--version "quoted" $(whoami)\nsecond line';
-const project = { name: "game", path: "/projects/game" };
+const send = vi.fn<(prompt: string) => Promise<void>>();
 const onClose = vi.fn();
-const onStarted = vi.fn();
+const onSent = vi.fn();
+const prompting = { key: "s1", title: "Create level", hint: "Your answer", message: "Ok?", send };
 let root: Root;
 
 const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
@@ -19,7 +19,7 @@ const sendButton = () => find<HTMLButtonElement>("button[type=submit]");
 
 async function open() {
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root.render(<NewSession {...{ project, onClose, onStarted }} />));
+  await act(async () => root.render(<PromptDialog {...{ prompting, onClose, onSent }} />));
 }
 
 async function type(text: string) {
@@ -38,37 +38,33 @@ afterEach(async () => {
   await type("");
   await act(async () => root.unmount());
   document.body.innerHTML = "";
-  vi.restoreAllMocks();
-  onClose.mockClear();
-  onStarted.mockClear();
+  vi.resetAllMocks();
 });
 
 it("sends the text exactly as written, only once even with a double click", async () => {
   let finish = () => {};
-  const start = vi
-    .spyOn(backend, "startSession")
-    .mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  send.mockReturnValue(new Promise((resolve) => (finish = resolve)));
   await type(PROMPT);
   await act(async () => {
     sendButton().click();
     sendButton().click();
   });
   await act(async () => sendButton().click());
-  expect(start.mock.calls).toEqual([["/projects/game", PROMPT]]);
-  expect(onStarted).not.toHaveBeenCalled();
+  expect(send.mock.calls).toEqual([[PROMPT]]);
+  expect(onSent).not.toHaveBeenCalled();
 
   await act(async () => finish());
-  expect(onStarted).toHaveBeenCalledOnce();
+  expect(onSent).toHaveBeenCalledOnce();
 });
 
 it("keeps the text and shows the reason when it fails", async () => {
-  vi.spyOn(backend, "startSession").mockRejectedValue("Workspace not trusted.");
+  send.mockRejectedValue("Workspace not trusted.");
   await type(PROMPT);
   await act(async () => sendButton().click());
   expect(find("[role=alert]").textContent).toBe("Workspace not trusted.");
   expect(textarea().value).toBe(PROMPT);
   expect(sendButton().disabled).toBe(false);
-  expect(onStarted).not.toHaveBeenCalled();
+  expect(onSent).not.toHaveBeenCalled();
 });
 
 it("does not send an empty prompt", async () => {
@@ -82,4 +78,8 @@ it("brings back what was written if it was closed by accident", async () => {
   await act(async () => root.unmount());
   await open();
   expect(textarea().value).toBe(PROMPT);
+});
+
+it("shows what is being answered", () => {
+  expect(find(".message").textContent).toBe("Ok?");
 });

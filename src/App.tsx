@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { backend, isDemo } from "./backend";
-import type { Item, Project, ProjectBoard, Session, Status } from "./domain/types";
+import type { Item, Project, ProjectBoard, Reply, Session, Status } from "./domain/types";
 import { timeAgo } from "./domain/time";
-import { NewSession } from "./NewSession";
+import { PromptDialog, type Prompting } from "./PromptDialog";
 import { useBoards } from "./useBoards";
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -24,11 +24,11 @@ export function App() {
     removeProject,
     dismissSession,
   } = useBoards();
-  const [starting, setStarting] = useState<Project | null>(null);
-  const [started, setStarted] = useState(false);
-  const openNewSession = (project: Project) => {
-    setStarted(false);
-    setStarting(project);
+  const [prompting, setPrompting] = useState<Prompting | null>(null);
+  const [sent, setSent] = useState(false);
+  const openPrompt = (next: Prompting) => {
+    setSent(false);
+    setPrompting(next);
   };
   const waiting = boards
     .flatMap((board) =>
@@ -59,19 +59,19 @@ export function App() {
         </p>
       )}
 
-      {started && (
+      {sent && (
         <p className="muted notice" role="status">
-          Sent to {backend.newSessionProvider}. It shows up on the board in a few seconds.
+          Sent. It shows up on the board in a few seconds.
         </p>
       )}
 
-      {starting && (
-        <NewSession
-          project={starting}
-          onClose={() => setStarting(null)}
-          onStarted={() => {
-            setStarting(null);
-            setStarted(true);
+      {prompting && (
+        <PromptDialog
+          prompting={prompting}
+          onClose={() => setPrompting(null)}
+          onSent={() => {
+            setPrompting(null);
+            setSent(true);
             void refresh();
           }}
         />
@@ -97,9 +97,14 @@ export function App() {
                       <strong>{item.title}</strong>
                       <span className="reason">
                         {item.reason}, {timeAgo(item.since, now)}
+                        {whereToAnswer(item)}
                       </span>
                     </div>
-                    <ItemAction item={item} onDismiss={dismissSession} />
+                    <ItemAction
+                      item={item}
+                      onDismiss={dismissSession}
+                      onReply={(session, reply) => openPrompt(replyTo(session, reply))}
+                    />
                   </li>
                 ))}
               </ul>
@@ -115,7 +120,7 @@ export function App() {
                   key={board.project.path}
                   board={board}
                   now={now}
-                  onNewSession={() => openNewSession(board.project)}
+                  onNewSession={() => openPrompt(newSessionIn(board.project))}
                   onRemove={() => void removeProject(board.project.path)}
                 />
               ))}
@@ -125,6 +130,35 @@ export function App() {
       )}
     </main>
   );
+}
+
+function newSessionIn({ name, path }: Project): Prompting {
+  return {
+    key: path,
+    title: `New session in ${name}`,
+    hint: `What should ${backend.newSessionProvider} do? It runs in the background, with the permissions you already set for it.`,
+    send: (prompt) => backend.startSession(path, prompt),
+  };
+}
+
+function replyTo({ id, title, state, provider }: Session, reply: Reply): Prompting {
+  return {
+    key: id,
+    title,
+    message: reply.lastMessage,
+    hint:
+      state === "permission"
+        ? "Your answer cancels this action. To allow it, close this and use Copy command."
+        : `Your answer to ${provider}. It goes on in the background.`,
+    send: (prompt) => backend.reply(reply, prompt),
+  };
+}
+
+/** Why there is no Reply button, when there is something the person can do about it. */
+function whereToAnswer({ action }: Item): string | null {
+  if (action.kind !== "resume") return null;
+  if (action.session.reply === "open-elsewhere") return ". Answer it where it is open.";
+  return action.session.reply === "terminal-only" ? ". Answer it in the terminal." : null;
 }
 
 function ProjectCard(props: {
@@ -189,8 +223,12 @@ function ItemTitle({ item }: { item: Item }) {
   );
 }
 
-function ItemAction(props: { item: Item; onDismiss: (session: Session) => void }) {
-  const { item, onDismiss } = props;
+function ItemAction(props: {
+  item: Item;
+  onDismiss: (session: Session) => void;
+  onReply: (session: Session, reply: Reply) => void;
+}) {
+  const { item, onDismiss, onReply } = props;
   const [copy, setCopy] = useState<"ready" | "done" | "failed">("ready");
   const { action } = item;
   if (action.kind === "open") {
@@ -201,6 +239,7 @@ function ItemAction(props: { item: Item; onDismiss: (session: Session) => void }
     );
   }
   const { session } = action;
+  const { reply } = session;
   const copyCommand = async () => {
     try {
       await navigator.clipboard.writeText(session.resumeCommand);
@@ -227,6 +266,15 @@ function ItemAction(props: { item: Item; onDismiss: (session: Session) => void }
       ) : (
         <button type="button" title={session.resumeCommand} onClick={() => void copyCommand()}>
           {copy === "done" ? "Copied, paste in terminal" : "Copy command"}
+        </button>
+      )}
+      {reply && typeof reply === "object" && (
+        <button
+          type="button"
+          aria-label={`Reply to ${session.title}`}
+          onClick={() => onReply(session, reply)}
+        >
+          Reply
         </button>
       )}
     </>

@@ -50,6 +50,17 @@ fn start_claude_session(path: String, prompt: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+fn stop_claude_session(app: AppHandle, id: String) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    claude::stop(&home, &id)
+}
+
+#[tauri::command(async)]
+fn resume_claude_session(path: String, id: String, prompt: String) -> Result<String, String> {
+    claude::resume(&path, &id, &prompt)
+}
+
+#[tauri::command(async)]
 fn read_pull_requests(path: String) -> Result<String, String> {
     pull_requests::read(&path)
 }
@@ -65,6 +76,8 @@ pub fn run() {
             read_sessions,
             read_claude_agents,
             start_claude_session,
+            stop_claude_session,
+            resume_claude_session,
             read_pull_requests
         ])
         .run(tauri::generate_context!())
