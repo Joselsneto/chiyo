@@ -2,8 +2,9 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoBackend } from "./demo";
+import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
-import type { Project, PullRequest, Session } from "./domain/types";
+import type { Dismissed, Project, PullRequest, Session } from "./domain/types";
 import { parseSession, type RawSession } from "./providers/claude-code";
 
 /** Everything the screen needs from the outside world. */
@@ -15,7 +16,12 @@ export interface Backend {
   sessions(path: string, now: number): Promise<Session[]>;
   pullRequests(path: string): Promise<PullRequest[]>;
   openUrl(url: string): Promise<void>;
+  /** Not a promise, so a dismissed session never flashes on the screen when the app opens. */
+  loadDismissed(): Dismissed;
+  saveDismissed(dismissed: Dismissed): void;
 }
+
+const DISMISSED_KEY = "dismissed-sessions";
 
 const nativeBackend: Backend = {
   listProjects: () => invoke("list_projects"),
@@ -30,6 +36,8 @@ const nativeBackend: Backend = {
   },
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
   openUrl,
+  loadDismissed: () => parseDismissed(localStorage.getItem(DISMISSED_KEY)),
+  saveDismissed: (dismissed) => localStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed)),
 };
 
 /** In the browser (`pnpm dev`) there is no access to the computer, so it uses sample data. */

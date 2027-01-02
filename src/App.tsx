@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { backend, isDemo } from "./backend";
-import type { Item, ProjectBoard, Status } from "./domain/types";
+import type { Item, ProjectBoard, Session, Status } from "./domain/types";
 import { timeAgo } from "./domain/time";
 import { useBoards } from "./useBoards";
 
@@ -12,7 +12,17 @@ const STATUS_LABEL: Record<Status, string> = {
 };
 
 export function App() {
-  const { boards, now, error, loading, isEmpty, refresh, addProject, removeProject } = useBoards();
+  const {
+    boards,
+    now,
+    error,
+    loading,
+    isEmpty,
+    refresh,
+    addProject,
+    removeProject,
+    dismissSession,
+  } = useBoards();
   const waiting = boards
     .flatMap((board) =>
       board.items
@@ -64,7 +74,7 @@ export function App() {
                         {item.reason}, {timeAgo(item.since, now)}
                       </span>
                     </div>
-                    <ItemAction item={item} />
+                    <ItemAction item={item} onDismiss={dismissSession} />
                   </li>
                 ))}
               </ul>
@@ -140,7 +150,8 @@ function ItemTitle({ item }: { item: Item }) {
   );
 }
 
-function ItemAction({ item }: { item: Item }) {
+function ItemAction(props: { item: Item; onDismiss: (session: Session) => void }) {
+  const { item, onDismiss } = props;
   const [copy, setCopy] = useState<"ready" | "done" | "failed">("ready");
   const { action } = item;
   if (action.kind === "open") {
@@ -150,11 +161,10 @@ function ItemAction({ item }: { item: Item }) {
       </button>
     );
   }
-  // If the system denies clipboard access, show the command so it can be copied by hand.
-  if (copy === "failed") return <code className="command">{action.command}</code>;
+  const { session } = action;
   const copyCommand = async () => {
     try {
-      await navigator.clipboard.writeText(action.command);
+      await navigator.clipboard.writeText(session.resumeCommand);
       setCopy("done");
       setTimeout(() => setCopy("ready"), 2000);
     } catch {
@@ -162,8 +172,24 @@ function ItemAction({ item }: { item: Item }) {
     }
   };
   return (
-    <button type="button" title={action.command} onClick={() => void copyCommand()}>
-      {copy === "done" ? "Copied, paste in terminal" : "Copy command"}
-    </button>
+    <>
+      <button
+        type="button"
+        className="quiet"
+        aria-label={`Dismiss ${session.title}`}
+        title="Hides it until the session has new activity."
+        onClick={() => onDismiss(session)}
+      >
+        Dismiss
+      </button>
+      {copy === "failed" ? (
+        // The system denied clipboard access, so show the command to be copied by hand.
+        <code className="command">{session.resumeCommand}</code>
+      ) : (
+        <button type="button" title={session.resumeCommand} onClick={() => void copyCommand()}>
+          {copy === "done" ? "Copied, paste in terminal" : "Copy command"}
+        </button>
+      )}
+    </>
   );
 }
