@@ -6,6 +6,8 @@ import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
 import type {
+  Choice,
+  Chosen,
   Dismissed,
   History,
   Project,
@@ -17,10 +19,13 @@ import type {
   Transcript,
 } from "./domain/types";
 import {
+  checkChosen,
+  parseChosen,
   parseLiveSessions,
   readConversation,
   readSession,
   sendReply,
+  START_CHOICES,
   type LiveSessions,
   type RawSession,
 } from "./providers";
@@ -40,8 +45,12 @@ export interface Backend {
   conversation(transcript: Transcript, range: Range): Promise<Stretch>;
   /** Who runs the sessions started from Chiyo. */
   newSessionProvider: string;
+  newSessionChoices: Choice[];
+  /** What was chosen for the last session, for the next one to start from. */
+  loadChosen(): Chosen;
+  saveChosen(chosen: Chosen): void;
   /** Resolves once the agent is running on its own. Throws the reason in plain language. */
-  startSession(path: string, prompt: string): Promise<void>;
+  startSession(path: string, prompt: string, chosen: Chosen): Promise<void>;
   /** Same as `startSession`, for a session that already exists. */
   reply(reply: Reply, prompt: string): Promise<void>;
   pullRequests(path: string): Promise<PullRequest[]>;
@@ -58,6 +67,7 @@ export interface Backend {
 }
 
 const DISMISSED_KEY = "dismissed-sessions";
+const CHOSEN_KEY = "new-session-choices";
 const NOTIFICATIONS_KEY = "notifications";
 
 async function liveSessions(): Promise<LiveSessions | null> {
@@ -106,7 +116,11 @@ const nativeBackend: Backend = {
       invoke("read_page", { file, after, before }),
     ),
   newSessionProvider: "Claude Code",
-  startSession: (path, prompt) => invoke("start_claude_session", { path, prompt }),
+  newSessionChoices: START_CHOICES,
+  loadChosen: () => parseChosen(localStorage.getItem(CHOSEN_KEY)),
+  saveChosen: (chosen) => localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen)),
+  startSession: async (path, prompt, chosen) =>
+    invoke("start_claude_session", { path, prompt, ...checkChosen(chosen) }),
   reply: (reply, prompt) =>
     sendReply(reply, prompt, {
       live: liveSessions,

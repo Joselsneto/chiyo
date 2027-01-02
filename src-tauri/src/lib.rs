@@ -74,8 +74,13 @@ fn read_claude_agents(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
-fn start_claude_session(path: String, prompt: String) -> Result<(), String> {
-    claude::start(&path, &prompt)
+fn start_claude_session(
+    path: String,
+    prompt: String,
+    model: Option<String>,
+    effort: Option<String>,
+) -> Result<(), String> {
+    claude::start(&path, &prompt, model.as_deref(), effort.as_deref())
 }
 
 #[tauri::command(async)]

@@ -162,7 +162,7 @@ function newSessionIn({ name, path }: Project): Prompting {
     key: path,
     title: `New session in ${name}`,
     hint: `What should ${backend.newSessionProvider} do? It runs in the background, with the permissions you already set for it.`,
-    send: (prompt) => backend.startSession(path, prompt),
+    send: (prompt, chosen) => backend.startSession(path, prompt, chosen),
   };
 }
 

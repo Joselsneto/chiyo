@@ -537,10 +537,42 @@ dialog .error {
 }
 
 dialog .actions {
+  align-items: end;
   justify-content: flex-end;
   margin-top: 16px;
 }
 
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-right: auto;
+}
+
+.choices label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.choices select {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.choices select:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: 2px;
+}
+
+.choices select:disabled,
 button:disabled {
   opacity: 0.5;
   cursor: default;

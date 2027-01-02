@@ -5,8 +5,27 @@ use crate::shell;
 use std::path::Path;
 
 /// The agent runs in the background, so it outlives Chiyo.
-pub fn start(project: &str, prompt: &str) -> Result<(), String> {
-    send(project, &["--bg", "--", prompt]).map(|_| ())
+pub fn start(
+    project: &str,
+    prompt: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(), String> {
+    let args = start_args(prompt, model, effort);
+    send(
+        project,
+        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+    .map(|_| ())
+}
+
+/// `--model=x`, in one piece, so that a value can never become an option of its own.
+fn start_args(prompt: &str, model: Option<&str>, effort: Option<&str>) -> Vec<String> {
+    let mut args = vec!["--bg".to_string()];
+    args.extend(model.map(|model| format!("--model={model}")));
+    args.extend(effort.map(|effort| format!("--effort={effort}")));
+    args.extend(["--".to_string(), prompt.to_string()]);
+    args
 }
 
 /// Returns what Claude Code printed, which says which session got the prompt.
@@ -45,6 +64,24 @@ fn answer(output: shell::Output) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_was_chosen_is_passed() {
+        let args = |model, effort| start_args("--version", model, effort);
+        assert_eq!(args(None, None), ["--bg", "--", "--version"]);
+        assert_eq!(
+            args(Some("sonnet"), None),
+            ["--bg", "--model=sonnet", "--", "--version"]
+        );
+        assert_eq!(
+            args(None, Some("low")),
+            ["--bg", "--effort=low", "--", "--version"]
+        );
+        assert_eq!(
+            args(Some("sonnet"), Some("low")),
+            ["--bg", "--model=sonnet", "--effort=low", "--", "--version"]
+        );
+    }
 
     #[test]
     fn the_prompt_arrives_untouched() {
