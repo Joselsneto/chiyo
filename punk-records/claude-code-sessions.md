@@ -17,3 +17,8 @@
 - Large metadata lines push the person's request far from the end of the file. For the title, use
   the `last-prompt` lines: they repeat the request (up to 200 characters) close to the end. It was
   never more than 23 KB away in 53 finished files. `lastPrompt` is `null` until someone types.
+- While a reply is on its way, metadata or one huge tool result can fill the whole end of the file,
+  with no message in it. In 207 real files it happened 1,498 times: at least 1 s in 756 of them and
+  5 s in 222. A message was never more than 6 MB back.
+- Metadata lines reach the disk about 0.1 s after their `timestamp`, but replies take seconds. Time
+  between two timestamps is not time between two writes: watch the live file to measure that.

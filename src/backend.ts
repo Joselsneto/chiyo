@@ -7,7 +7,7 @@ import { parsePullRequests } from "./domain/github";
 import type { Dismissed, Project, PullRequest, Reply, Session } from "./domain/types";
 import {
   parseLiveSessions,
-  parseSession,
+  readSession,
   sendReply,
   type LiveSessions,
   type RawSession,
@@ -56,7 +56,11 @@ const nativeBackend: Backend = {
   liveSessions,
   async sessions(path, now, live) {
     const raw = await invoke<RawSession[]>("read_sessions", { path });
-    return raw.flatMap((session) => parseSession(session, now, live) ?? []);
+    const readFurther = (file: string) => invoke<string[]>("read_further", { file });
+    const sessions = await Promise.all(
+      raw.map((session) => readSession(session, now, live, readFurther)),
+    );
+    return sessions.filter((session) => session !== null);
   },
   newSessionProvider: "Claude Code",
   startSession: (path, prompt) => invoke("start_claude_session", { path, prompt }),

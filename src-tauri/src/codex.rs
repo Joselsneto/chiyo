@@ -73,6 +73,7 @@ pub fn read(sessions: &Path, cwds: &[String]) -> Vec<RawSession> {
                 modified_ms: millis(modified),
                 subagent_modified_ms: None,
                 lines,
+                file,
             })
         })
         .take(MAX_SESSIONS)

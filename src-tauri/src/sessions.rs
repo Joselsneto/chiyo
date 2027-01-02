@@ -17,7 +17,8 @@ const AGENTS_TIMEOUT: Duration = Duration::from_secs(3);
 pub const MAX_SESSIONS: usize = 12;
 /// A single tool result can take up hundreds of KB.
 /// If the first size does not catch complete lines, try the next one.
-const TAIL_SIZES: [u64; 2] = [256 * 1024, 8 * 1024 * 1024];
+const TAIL_SIZES: [u64; 2] = [256 * 1024, FURTHER];
+const FURTHER: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +26,7 @@ pub struct RawSession {
     pub provider: &'static str,
     pub id: String,
     pub cwd: String,
+    pub file: PathBuf,
     pub modified_ms: u64,
     pub subagent_modified_ms: Option<u64>,
     pub lines: Vec<String>,
@@ -77,6 +79,7 @@ fn read_claude(claude_projects: &Path, cwds: &[String]) -> Vec<RawSession> {
                 subagent_modified_ms: latest_subagent(&file).map(millis),
                 // The file may vanish between listing and reading. If so, skip it.
                 lines: tail(&file).ok()?,
+                file,
             })
         })
         .collect()
@@ -140,6 +143,12 @@ pub fn tail(file: &Path) -> std::io::Result<Vec<String>> {
     Ok(lines)
 }
 
+/// For when the lines from `tail` were not enough. Only the screen can tell, because it is the
+/// one that understands them.
+pub fn read_further(file: &Path) -> Result<Vec<String>, String> {
+    tail_of(file, FURTHER).map_err(|e| e.to_string())
+}
+
 fn tail_of(file: &Path, size: u64) -> std::io::Result<Vec<String>> {
     let mut file = File::open(file)?;
     let length = file.metadata()?.len();
@@ -194,6 +203,16 @@ mod tests {
         let huge = "x".repeat(600 * 1024);
         fs::write(&file, format!("before\n{huge}\n")).unwrap();
         assert_eq!(tail(&file).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn reading_further_reaches_what_metadata_pushed_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("s.jsonl");
+        let metadata = "x".repeat(150 * 1024);
+        fs::write(&file, format!("message\n{metadata}\n{metadata}\nlast\n")).unwrap();
+        assert!(!tail(&file).unwrap().contains(&"message".to_string()));
+        assert_eq!(read_further(&file).unwrap()[0], "message");
     }
 
     #[test]

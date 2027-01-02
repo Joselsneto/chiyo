@@ -39,6 +39,11 @@ fn read_sessions(app: AppHandle, path: String) -> Result<Vec<RawSession>, String
 }
 
 #[tauri::command(async)]
+fn read_further(file: std::path::PathBuf) -> Result<Vec<String>, String> {
+    sessions::read_further(&file)
+}
+
+#[tauri::command(async)]
 fn read_claude_agents(app: AppHandle) -> Result<String, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     sessions::read_claude_agents(&home)
@@ -74,6 +79,7 @@ pub fn run() {
             add_project,
             remove_project,
             read_sessions,
+            read_further,
             read_claude_agents,
             start_claude_session,
             stop_claude_session,
