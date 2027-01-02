@@ -51,3 +51,26 @@ it("reads further back only when metadata hides every message", async () => {
   readFurther.mockRejectedValueOnce(new Error("the file is gone"));
   expect(await read(hidden)).toBeNull();
 });
+
+it("is idle only if it ended its turn in the background, in no window", () => {
+  const ended = { type: "assistant", message: { content: [{ type: "text", text: "Done" }] } };
+  const done = raw("claude-code", ended);
+  const isIdle = (session: RawSession, ...agents: object[]) => {
+    const running = agents.map((agent) => ({ sessionId: "same", status: "idle", ...agent }));
+    return parseSession(session, 1e12, parseLiveSessions(JSON.stringify(running)))?.isIdle;
+  };
+  const background = { kind: "background", state: "done" };
+  expect(isIdle(done, background)).toBe(true);
+  // Its process already ended, or nobody knows.
+  expect(isIdle(done)).toBe(false);
+  expect(parseSession(done, 1e12, null)?.isIdle).toBe(false);
+  expect(isIdle(done, { kind: "interactive" })).toBe(false);
+  expect(isIdle(done, background, { kind: "interactive" })).toBe(false);
+  // As 2.1.358 says it when a command it started is still running.
+  expect(isIdle(done, { ...background, status: "busy" })).toBe(false);
+  expect(isIdle(done, { ...background, state: "blocked" })).toBe(false);
+  expect(isIdle({ ...done, subagentModifiedMs: 1e12 - 1000 }, background)).toBe(false);
+  const ofCodex = raw("codex", { type: "event_msg", payload: { type: "task_complete" } });
+  expect(parseSession(ofCodex, 1e12, null)?.state).toBe("finished");
+  expect(isIdle(ofCodex, background)).toBe(false);
+});

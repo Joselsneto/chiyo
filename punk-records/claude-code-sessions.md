@@ -19,6 +19,11 @@
   (between steps) or `blocked` (needs the person, as when the login has expired).
 - **A `--bg` session that hits a usage limit is `blocked` too**, not finished. On 2.1.358 it was still
   there a minute after the limit ended, without going on by itself.
+- A command left running in the background keeps its session `busy`, with `state: done`.
+- **An idle background session holds about 80 MB, not the 200 to 250 MB that `ps` shows:** most of
+  those are shared with the others. `footprint -p <pid>` tells them apart. Its `bg-pty-host` holds 18 MB.
+- `claude stop` writes metadata to the file, so a newer modification time is not always news. It also
+  throws out a terminal that had the session open with `claude attach`.
 - Large metadata lines push the person's request far from the end of the file. For the title, use
   the `last-prompt` lines: they repeat the request (up to 200 characters) close to the end. It was
   never more than 23 KB away in 53 finished files. `lastPrompt` is `null` until someone types.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, Run, Step } from "./factory";
 import { drawn } from "./factory-drawing";
-import { advance, decide, newRun, notStarted, reopened, started, stopped } from "./factory-run";
+import { advance, decide, handedOver, newRun, notStarted, reopened, started, stopped } from "./factory-run";
 import type { Message, Session } from "./types";
 
 const MINUTE = 60_000;
@@ -538,4 +538,66 @@ it("says why a session did not start, and can try again", () => {
   expect(line.step("A")).toMatchObject({ state: "failed", error: "Not trusted" });
   line.decide("A", { kind: "retry" });
   expect(line.working).toEqual(["A"]);
+});
+
+describe("whose work another agent took over", () => {
+  const over = ({ run }: { run: Run }) => handedOver(run).map(({ id }) => id.replace("run-", ""));
+
+  it("is each one before the last, in every turn of a loop", () => {
+    const line = running("Plan>Build Build>Review Review-changes>Build Review-approved>dock");
+    expect(over(line)).toEqual([]);
+    line.ends("Plan");
+    line.ends("Build");
+    expect(over(line)).toEqual(["1", "2"]);
+    line.ends("Review", "Outcome: changes");
+    line.ends("Build");
+    line.ends("Review", "Outcome: approved");
+    expect(line.run.endedAt).not.toBeNull();
+    // Not the last review. The first one is over, although the same agent worked again.
+    expect(over(line)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("is not one whose result went nowhere else, even in the middle of the run", () => {
+    const line = running("P>A P>B A>dock B>C");
+    line.ends("P");
+    line.ends("A");
+    line.ends("B");
+    expect(over(line)).toEqual([line.step("P").id, line.step("B").id].map((id) => id.slice(4)));
+  });
+
+  it("is not one that waits for the person, nor one that did not answer", () => {
+    const line = running("P>A P>B P>C P>D A>J B-x>J C>J D>J", { A: { needsApproval: true } });
+    line.ends("P");
+    line.ends("A");
+    line.ends("B", "No outcome");
+    line.see("C", {}, null);
+    line.see("D", { state: "question", limit: { text: "Limit", endsAt: line.now * 99 } }, null);
+    expect(line.run.steps.slice(1, 5).map(({ state }) => state)).toEqual([
+      "approval",
+      "choice",
+      "failed",
+      "paused",
+    ]);
+    expect(over(line)).toEqual(["1"]);
+    line.decide("A", { kind: "pass", outcome: null });
+    line.decide("B", { kind: "pass", outcome: "x" });
+    line.decide("C", { kind: "pass", outcome: null });
+    line.decide("D", { kind: "pass", outcome: null });
+    expect(line.working).toEqual(["J"]);
+    // The run went on without C and D, which had no result to take.
+    expect(over(line)).toEqual(["1", "2", "3"]);
+  });
+
+  it("is not one whose result still waits for an agent to start with it", () => {
+    const line = running("A>C B>C");
+    line.ends("A");
+    expect(over(line)).toEqual([]);
+    line.change((run) => stopped(run, line.now));
+    expect(over(line)).toEqual([]);
+
+    const next = running("A>B");
+    next.ends("A");
+    next.change((run) => notStarted(run, { ...next.step("B"), sessionId: null }, "Not trusted"));
+    expect(over(next)).toEqual([]);
+  });
 });
