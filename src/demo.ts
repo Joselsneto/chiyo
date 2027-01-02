@@ -67,6 +67,15 @@ export const demoBackend: Backend = {
       resumeCommand: `cd '${path}' && claude --resume example`,
       ...over,
     })),
+  newSessionProvider: "Claude Code",
+  async startSession(path, prompt) {
+    const demo = demoOf(path);
+    if (demo.notice) {
+      throw `Workspace not trusted. Run \`claude\` in ${path} once and accept the trust prompt, then retry.`;
+    }
+    const minutesAgo = (OPENED_AT - Date.now()) / MINUTE;
+    demo.sessions = [...(demo.sessions ?? []), ["working", prompt, minutesAgo]];
+  },
   async pullRequests(path) {
     const { prs = [], notice } = demoOf(path);
     if (notice) throw notice;

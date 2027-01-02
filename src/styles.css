@@ -287,14 +287,77 @@ button.link:hover {
 .card footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 14px;
   margin-top: 14px;
   font-size: 14px;
   color: var(--muted);
 }
 
+.card footer span {
+  margin-right: auto;
+}
+
 .card footer button {
   padding: 2px 0;
+}
+
+.notice {
+  margin-top: 16px;
+}
+
+dialog {
+  width: min(620px, calc(100vw - 40px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+dialog h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+dialog label {
+  display: block;
+  margin: 4px 0 12px;
+}
+
+dialog textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  resize: vertical;
+}
+
+dialog textarea:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: 1px;
+}
+
+dialog .error {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+dialog .actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 @media (max-width: 560px) {

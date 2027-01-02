@@ -1,6 +1,7 @@
 //! Chiyo's native side: reads files and calls `git`, `gh` and `claude`. Nothing more.
 //! Deciding what each thing means is up to the TypeScript in `src/domain`.
 
+mod claude;
 mod codex;
 mod projects;
 mod pull_requests;
@@ -44,6 +45,11 @@ fn read_claude_agents(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
+fn start_claude_session(path: String, prompt: String) -> Result<(), String> {
+    claude::start(&path, &prompt)
+}
+
+#[tauri::command(async)]
 fn read_pull_requests(path: String) -> Result<String, String> {
     pull_requests::read(&path)
 }
@@ -58,6 +64,7 @@ pub fn run() {
             remove_project,
             read_sessions,
             read_claude_agents,
+            start_claude_session,
             read_pull_requests
         ])
         .run(tauri::generate_context!())
