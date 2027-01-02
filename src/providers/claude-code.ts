@@ -1,4 +1,12 @@
 import type { Session, SessionState } from "../domain/types";
+import {
+  isRecord,
+  parseRecord,
+  shellQuote,
+  STALLED_AFTER_MS,
+  toTitle,
+  type RawSession,
+} from "./shared";
 
 /**
  * Reads the sessions Claude Code writes to ~/.claude/projects.
@@ -8,24 +16,10 @@ import type { Session, SessionState } from "../domain/types";
  * ignored instead of taking the board down.
  */
 
-/** What the Rust side delivers for each session file. */
-export interface RawSession {
-  id: string;
-  cwd: string;
-  modifiedMs: number;
-  /** Last write by a subagent of this session, if any. */
-  subagentModifiedMs: number | null;
-  /** Last complete lines of the file. */
-  lines: string[];
-}
-
-/** Silence longer than this, in the middle of a task, is treated as stalled. */
-export const STALLED_AFTER_MS = 10 * 60 * 1000;
 /** A subagent that wrote more recently than this is still working. */
 const SUBAGENT_ACTIVE_MS = 2 * 60 * 1000;
 
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
-const TITLE_LIMIT = 90;
 
 interface Block {
   type: string;
@@ -50,6 +44,7 @@ export function parseSession(raw: RawSession, now: number): Session | null {
   const branch = entries.findLast((entry) => entry.gitBranch)?.gitBranch ?? null;
   return {
     id: raw.id,
+    provider: "Claude Code",
     state: sessionState(entries, last, raw, now),
     title: sessionTitle(entries) ?? branch ?? "Untitled session",
     branch,
@@ -93,9 +88,7 @@ function wasInterrupted(entry: Entry): boolean {
 
 function sessionTitle(entries: Entry[]): string | null {
   const text = entries.map(promptText).findLast((value) => value !== null);
-  if (!text) return null;
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > TITLE_LIMIT ? `${line.slice(0, TITLE_LIMIT - 1).trimEnd()}…` : line;
+  return text ? toTitle(text) : null;
 }
 
 /** Text typed by the person. Internal messages come inside tags or brackets. */
@@ -106,13 +99,8 @@ function promptText(entry: Entry): string | null {
 }
 
 function parseLine(line: string): Entry[] {
-  let data: unknown;
-  try {
-    data = JSON.parse(line);
-  } catch {
-    return [];
-  }
-  if (!isRecord(data) || data.isSidechain === true || data.isMeta === true) return [];
+  const data = parseRecord(line);
+  if (!data || data.isSidechain === true || data.isMeta === true) return [];
   if (data.type !== "user" && data.type !== "assistant") return [];
   if (!isRecord(data.message)) return [];
   return [
@@ -128,12 +116,4 @@ function toBlocks(content: unknown): Block[] {
   if (typeof content === "string") return [{ type: "text", text: content }];
   if (!Array.isArray(content)) return [];
   return content.filter((block): block is Block => isRecord(block) && typeof block.type === "string");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }

@@ -2,8 +2,9 @@
 
 See every project and AI agent you run, on one screen.
 
-A lightweight desktop app that brings together the GitHub PRs and Claude Code sessions of all your
-projects, with whatever is waiting for you at the top. Everything is read on your own computer.
+A lightweight desktop app that brings together the GitHub PRs and the Claude Code and Codex sessions
+of all your projects, with whatever is waiting for you at the top. Everything is read on your own
+computer.
 
 ## Getting started
 

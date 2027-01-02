@@ -19,6 +19,7 @@ const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: "s1",
+  provider: "Claude Code",
   state: "working",
   title: "Create level",
   branch: "level",
@@ -81,6 +82,15 @@ describe("project status", () => {
       NOW,
     );
     expect(board.items.map((item) => item.id)).toEqual(["session-new"]);
+  });
+
+  it("says which provider each session belongs to", () => {
+    const sessions = [session({ state: "question" }), session({ id: "s2", provider: "Codex" })];
+    const board = buildBoard(project, sessions, [], null, NOW);
+    expect(board.items.map((item) => item.reason)).toEqual([
+      "Claude Code asked a question",
+      "Codex working",
+    ]);
   });
 
   it("sorts projects by urgency", () => {

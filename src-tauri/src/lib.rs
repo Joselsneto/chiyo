@@ -1,6 +1,7 @@
 //! Chiyo's native side: reads files and calls `git` and `gh`. Nothing more.
 //! Deciding what each thing means is up to the TypeScript in `src/domain`.
 
+mod codex;
 mod projects;
 mod pull_requests;
 mod sessions;
@@ -33,7 +34,7 @@ fn remove_project(app: AppHandle, path: String) -> Result<Vec<Project>, String> 
 #[tauri::command(async)]
 fn read_sessions(app: AppHandle, path: String) -> Result<Vec<RawSession>, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    sessions::read(&sessions::claude_projects_dir(&home), &path)
+    Ok(sessions::read(&home, &path))
 }
 
 #[tauri::command(async)]

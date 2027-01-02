@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseSession, STALLED_AFTER_MS, type RawSession } from "./claude-code";
+import { parseSession } from "./claude-code";
+import { STALLED_AFTER_MS, type RawSession } from "./shared";
 
 const NOW = Date.parse("2027-01-02T12:00:00Z");
 
@@ -13,6 +14,7 @@ const result = (id: string) =>
   line("user", [{ type: "tool_result", tool_use_id: id, content: "ok" }]);
 
 const raw = (lines: string[], over: Partial<RawSession> = {}): RawSession => ({
+  provider: "claude-code",
   id: "abc",
   cwd: "/projects/game",
   modifiedMs: NOW - 1000,

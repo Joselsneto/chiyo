@@ -9,6 +9,7 @@ const DAY = 24 * 60 * MINUTE;
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: "s1",
+  provider: "Claude Code",
   state: "finished",
   title: "Create level",
   branch: null,

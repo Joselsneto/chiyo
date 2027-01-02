@@ -15,6 +15,8 @@ export type SessionState = "question" | "finished" | "working" | "stalled";
 
 export interface Session {
   id: string;
+  /** Display name of whoever runs the agent. */
+  provider: string;
   state: SessionState;
   title: string;
   branch: string | null;

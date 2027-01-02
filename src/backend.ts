@@ -5,7 +5,7 @@ import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
 import type { Dismissed, Project, PullRequest, Session } from "./domain/types";
-import { parseSession, type RawSession } from "./providers/claude-code";
+import { parseSession, type RawSession } from "./providers";
 
 /** Everything the screen needs from the outside world. */
 export interface Backend {
