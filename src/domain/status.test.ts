@@ -194,6 +194,13 @@ describe("a factory's run on the board", () => {
     expect(board([], runOf(["working", "s1"])).status).toBe("working");
   });
 
+  it("says that a run got to its end even while another session of the project is more recent", () => {
+    const run = { ...runOf(["done", "s1"]), endedAt: NOW };
+    const other = session({ id: "mine", lastActivity: NOW });
+    const last = session({ id: "s1", state: "finished" });
+    expect(board([other, last], run).items.map(({ id }) => id)).toEqual(["session-s1", "session-mine"]);
+  });
+
   it("shows the last result when the run ends, unless the person stopped it", () => {
     const sessions = ["s1", "s2"].map((id) => session({ id, state: "finished" }));
     const run = { ...runOf(["done", "s1"], ["done", "s2"]), endedAt: NOW };

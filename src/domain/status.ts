@@ -28,7 +28,7 @@ export function buildBoard(
   runs: Run[] = [],
 ): ProjectBoard {
   const sessions = read.map((session) => namedByRun(session, runs));
-  const run = activeRun({ runs });
+  const [run] = runs;
   const shown = sessions.filter((session) => !isCovered(session, runs));
   const inRun = shown.filter((session) => run && stepOf(session, run));
   const others = shown.filter((session) => !inRun.includes(session));
