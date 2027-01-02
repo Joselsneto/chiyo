@@ -252,6 +252,8 @@
   position: absolute;
   width: 152px;
   height: 184px;
+  /* Its sign and its exit stick out. */
+  scroll-margin: 0 20px;
 }
 
 .machine[data-status="idle"] {
