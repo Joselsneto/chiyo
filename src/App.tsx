@@ -8,6 +8,7 @@ import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
 import { messageOf } from "./factories";
 import { FactoryPage } from "./FactoryPage";
+import { Limits } from "./Limits";
 import { MergeButton } from "./MergeButton";
 import { PromptDialog, type Prompting } from "./PromptDialog";
 import type { LiveSessions } from "./providers";
@@ -26,6 +27,7 @@ export function App() {
   const {
     boards,
     live,
+    limits,
     now,
     error,
     loading,
@@ -108,6 +110,8 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {!factoryBoard && <Limits limits={limits} now={now} />}
 
       {error && (
         <p className="error" role="alert">

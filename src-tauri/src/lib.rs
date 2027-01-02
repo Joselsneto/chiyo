@@ -103,6 +103,12 @@ fn read_claude_agents(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
+fn read_claude_limits(app: AppHandle) -> Result<String, String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    claude::read_limits(&home)
+}
+
+#[tauri::command(async)]
 fn start_claude_session(
     path: String,
     prompt: String,
@@ -176,6 +182,7 @@ pub fn run() {
             read_page,
             read_fields,
             read_claude_agents,
+            read_claude_limits,
             start_claude_session,
             stop_claude_session,
             resume_claude_session,

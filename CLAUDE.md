@@ -22,7 +22,8 @@ Chiyo itself only reads other people's projects and sessions, and never writes t
 is hand a prompt to the provider's own command line, only when the person sends it, and never with
 looser permissions than the person's own. It can also merge a PR on GitHub, only when the person clicks and
 confirms, and never past the repository's rules.
-No data leaves the computer, apart from the calls to GitHub through `gh` and those prompts.
+No data leaves the computer, apart from the calls to GitHub through `gh`, those prompts, and Claude Code
+asking Anthropic how much is left of the person's usage limits.
 
 ## Commands
 - `pnpm check`: types, lint, tests, build and Rust. The same thing CI runs.

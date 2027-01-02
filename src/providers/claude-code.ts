@@ -1,4 +1,4 @@
-import type { Choice, Chosen, Reply, Session, SessionState } from "../domain/types";
+import type { Choice, Chosen, Limit, Reply, Session, SessionState } from "../domain/types";
 import { toTitle } from "../domain/title";
 import {
   describeAction,
@@ -172,6 +172,39 @@ function toLimit({ apiError, quotaLimits }: Record<string, unknown>, text = ""):
   if (apiError !== "usage_limit_reached" || !isRecord(quotaLimits)) return undefined;
   const { resetsAt } = quotaLimits;
   return typeof resetsAt === "number" ? { text, endsAt: resetsAt * 1000 } : undefined;
+}
+
+/**
+ * Reads Claude Code's answer to `get_usage`, which is undocumented. Empty if the person has no plan
+ * with limits, such as with an API key, or if the answer is not understood.
+ */
+export function parseLimits(output: string): Limit[] {
+  // From the line to `rate_limits.limits`. Other lines do not have it.
+  const path = ["response", "response", "rate_limits", "limits"];
+  const found = output
+    .split("\n")
+    .map((line) => path.reduce<unknown>((at, key) => (isRecord(at) ? at[key] : null), parseRecord(line)))
+    .find(Array.isArray);
+  return (found ?? []).flatMap((limit) => {
+    const name = isRecord(limit) && limitName(limit);
+    if (!name || typeof limit.percent !== "number") return [];
+    const renewsAt = typeof limit.resets_at === "string" ? Date.parse(limit.resets_at) : NaN;
+    return [
+      {
+        name,
+        percentLeft: Math.max(0, 100 - Math.round(limit.percent)),
+        renewsAt: Number.isNaN(renewsAt) ? null : renewsAt,
+      },
+    ];
+  });
+}
+
+/** Not "session", as Claude Code calls the first one, because here that is a conversation. */
+function limitName({ kind, scope }: Record<string, unknown>): string | null {
+  if (kind === "session") return "5 hours";
+  if (kind === "weekly_all") return "Week";
+  const model = kind === "weekly_scoped" && isRecord(scope) && isRecord(scope.model) && scope.model;
+  return model && typeof model.display_name === "string" ? `Week, ${model.display_name}` : null;
 }
 
 function toBlocks(content: unknown): Block[] {

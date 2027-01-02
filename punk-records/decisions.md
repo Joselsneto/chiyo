@@ -13,6 +13,9 @@
 - **A usage limit is the only failure that Chiyo gets over by itself:** it says when it ends, and the
   run was already started by the person. Chiyo continues the same session instead of starting
   another: nothing is done twice, and what was done before the limit is not lost.
+- **What is left of the limits comes from `claude`, not from Anthropic's API:** calling the API would mean
+  reading the person's credentials. The status line is the documented way to get it, but Chiyo would
+  have to change their settings. See `claude-code-limits.md`.
 - **A start at a set time is skipped, never made up for:** the person expects agents at that hour and not
   when the computer wakes up. The day is saved with the run, before any agent starts, so that another
   Chiyo, a restart or a new time cannot start it again.

@@ -4,7 +4,7 @@ import { dismiss } from "./domain/dismissed";
 import { activeRun } from "./domain/factory";
 import { newlyWaiting, notificationFor } from "./domain/news";
 import { buildBoard, sortBoards } from "./domain/status";
-import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
+import type { Limit, Project, ProjectBoard, PullRequest, Session } from "./domain/types";
 import { keepFactories, messageOf, sessionsOf } from "./factories";
 import type { LiveSessions } from "./providers";
 
@@ -16,6 +16,8 @@ const EVERY_MS = {
   visible: { sessions: 5_000, pullRequests: 60_000 },
   hidden: { sessions: 30_000, pullRequests: 120_000 },
 };
+/** They change slowly, and each reading is a question to Anthropic. */
+const LIMITS_EVERY_MS = 5 * 60_000;
 const every = () => EVERY_MS[document.visibilityState];
 
 interface Reading {
@@ -29,6 +31,7 @@ export function useBoards() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [readings, setReadings] = useState<Record<string, Reading>>({});
   const [live, setLive] = useState<LiveSessions | null>(null);
+  const [limits, setLimits] = useState<Limit[]>([]);
   const [dismissed, setDismissed] = useState(backend.loadDismissed);
   const [notifies, setNotifies] = useState(backend.loadNotifies);
   const [now, setNow] = useState(Date.now);
@@ -36,6 +39,7 @@ export function useBoards() {
   const cache = useRef<Record<string, Reading>>({});
   const reading = useRef(false);
   const lastRefresh = useRef(0);
+  const limitsReadAt = useRef(0);
   const [factories] = useState(keepFactories);
   const kept = useSyncExternalStore(factories.subscribe, factories.all);
 
@@ -46,6 +50,12 @@ export function useBoards() {
     const turn = ++lastRefresh.current;
     try {
       const startedAt = Date.now();
+      const isDue = startedAt - limitsReadAt.current >= LIMITS_EVERY_MS;
+      if (force || (isDue && document.visibilityState === "visible")) {
+        limitsReadAt.current = startedAt;
+        // The board does not wait for it.
+        void backend.limits().then(setLimits);
+      }
       const live = await backend.liveSessions();
       await Promise.all(
         list.map(async ({ path }) => {
@@ -133,6 +143,8 @@ export function useBoards() {
   return {
     boards,
     live,
+    /** Without the ones that were renewed after they were read: what is left of them is not known. */
+    limits: limits.filter(({ renewsAt }) => renewsAt === null || renewsAt > now),
     now,
     error,
     loading: projects === null || boards.length < projects.length,

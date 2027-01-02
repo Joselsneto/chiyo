@@ -140,6 +140,15 @@ export interface FileChange {
   patch: string | null;
 }
 
+/** How much the person's plan lets them use in a period, in all projects together. */
+export interface Limit {
+  /** What it covers, such as "Week". */
+  name: string;
+  percentLeft: number;
+  /** When all of it is available again. Null if the provider does not say. */
+  renewsAt: number | null;
+}
+
 export type Status = "waiting" | "problem" | "working" | "idle";
 
 /** One row on the board: something happening in a project. */

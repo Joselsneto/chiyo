@@ -222,6 +222,10 @@ export const demoBackend: Backend = {
     return projects;
   },
   liveSessions: async () => LIVE,
+  limits: async () => [
+    { name: "5 hours", percentLeft: 62, renewsAt: OPENED_AT + 130 * MINUTE },
+    { name: "Week", percentLeft: 18, renewsAt: OPENED_AT + 3 * DAY * MINUTE },
+  ],
   sessions: async (path) => [
     ...demoSessions.of(path),
     ...toSessions(path, demoOf(path).sessions),

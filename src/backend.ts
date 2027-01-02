@@ -13,6 +13,7 @@ import type {
   Dismissed,
   FileChange,
   History,
+  Limit,
   Project,
   PullRequest,
   Range,
@@ -25,6 +26,7 @@ import {
   checkChosen,
   claudeId,
   parseChosen,
+  parseLimits,
   parseLiveSessions,
   readConversation,
   readSession,
@@ -45,6 +47,8 @@ export interface Backend {
   removeProject(path: string): Promise<Project[]>;
   /** Read once for all projects. Null if no provider can tell. */
   liveSessions(): Promise<LiveSessions | null>;
+  /** What is left of the plan that runs the sessions. Empty if there is no limit or no way to know. */
+  limits(): Promise<Limit[]>;
   /** The most recent ones, and those in `keep` however old. An id there can be just its beginning. */
   sessions(
     path: string,
@@ -125,6 +129,7 @@ const nativeBackend: Backend = {
   },
   removeProject: (path) => invoke("remove_project", { path }),
   liveSessions,
+  limits: () => invoke<string>("read_claude_limits").then(parseLimits).catch(() => []),
   async sessions(path, now, live, keep) {
     const raw = await invoke<RawSession[]>("read_sessions", { path, keep: keep.map(claudeId) });
     const sessions = await Promise.all(
