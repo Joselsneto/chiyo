@@ -182,7 +182,7 @@ export function Floor(props: {
                 <span
                   key={id}
                   title={sign.text}
-                  style={{ left: sign.x - sign.width / 2, top: sign.y - 11, width: sign.width }}
+                  style={{ left: sign.x, top: sign.y, maxWidth: sign.width }}
                 >
                   {sign.text}
                 </span>

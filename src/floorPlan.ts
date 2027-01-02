@@ -38,8 +38,10 @@ export interface Route {
   family: string;
 }
 
+/** `x` and `y` are its middle. */
 export interface Sign extends Point {
   text: string;
+  /** At most. What the text really takes is only known on the screen. */
   width: number;
 }
 
@@ -313,7 +315,7 @@ const isLevel = (p: Point, q: Point) => p.y === q.y && p.y % CELL.height === BEL
 function signOf(outcomes: string[], points: Point[], placed: Sign[]): Sign | null {
   if (outcomes.length === 0) return null;
   const text = outcomes.join(" or ");
-  const width = Math.min(SIGN_MAX, text.length * 6.6 + 16);
+  const width = Math.min(SIGN_MAX, text.length * 7 + 18);
   const spots = points
     .slice(1)
     .map((q, index) => ({ p: points[index]!, q }))

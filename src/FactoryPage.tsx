@@ -3,7 +3,7 @@ import { AgentPanel } from "./AgentPanel";
 import { backend } from "./backend";
 import { activeRun, sessionOf } from "./domain/factory";
 import type { FactoryControl } from "./domain/factory-control";
-import type { ProjectBoard, Session } from "./domain/types";
+import type { Item, ProjectBoard, Session } from "./domain/types";
 import { addAgent, connect, firstLine, placeAgent, removeAgent } from "./factoryEdits";
 import { Floor, type FloorEditing } from "./Floor";
 import { machineState } from "./machineState";
@@ -62,9 +62,6 @@ export function FactoryPage(props: {
     onAddAfter: add,
   };
 
-  const pullRequests = items.flatMap(({ id, title, reason, action }) =>
-    action.kind === "open" ? [{ id, title, reason, url: action.url }] : [],
-  );
   return (
     <div className="factory" ref={page}>
       <header>
@@ -91,6 +88,11 @@ export function FactoryPage(props: {
           What you change is for the next run. The one going on keeps the factory it started with.
         </p>
       )}
+      {control.error && (
+        <p className="error" role="alert">
+          {control.error}
+        </p>
+      )}
       {editor.error && (
         <div className="notice offer" role="alert">
           <p className="error">Your last change was not saved. {editor.error}</p>
@@ -99,7 +101,7 @@ export function FactoryPage(props: {
           </button>
         </div>
       )}
-      {editor.undo && (
+      {editor.undo && isEditing && (
         <div className="notice offer undo" role="status">
           <p className="muted">{editor.undo.what}</p>
           <button type="button" onClick={() => editor.edit(editor.undo!.factory)}>
@@ -108,119 +110,139 @@ export function FactoryPage(props: {
         </div>
       )}
 
-      {factory.agents.length === 0 ? (
-        <section className="nothing">
-          <h2>This factory is empty</h2>
-          <p className="muted">
-            Start with a Planner that writes the plan, a Builder that follows it, and a Reviewer that
-            sends it back or lets it out. All of it can be changed.
-          </p>
-          <div className="actions">
-            <button type="button" className="quiet" onClick={() => add(null)}>
-              Add one agent
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                editor.edit(firstLine());
-                focus(".run textarea");
-              }}
-            >
-              Start with these three
-            </button>
-          </div>
-        </section>
-      ) : (
-        <>
-          <RunBar
-            path={project.path}
-            {...{ factory, record, sessions, now }}
-            onRun={async (task, startAt) => {
-              await editor.save();
-              await control.run(task, startAt);
-            }}
-            onStop={control.stop}
-            onSelect={(id) => {
-              setSelected(id);
-              focus(".panel");
-            }}
-          />
-          <div className="workshop">
+      {factory.agents.length > 0 && (
+        <RunBar
+          path={project.path}
+          {...{ factory, record, sessions, now }}
+          onRun={async (task, startAt) => {
+            await editor.save();
+            await control.run(task, startAt);
+          }}
+          onStop={control.stop}
+          onSelect={(id) => {
+            setSelected(id);
+            focus(".panel");
+          }}
+        />
+      )}
+
+      <div className="workshop">
+        <div>
+          {factory.agents.length > 0 ? (
             <Floor
               {...{ factory, run, chats, sessions, selected }}
               onSelect={setSelected}
               editing={isEditing ? editing : null}
             />
-            {agent && (
-              <AgentPanel
-                key={agent.id}
-                {...{ agent, factory, run, sessions, onOpen }}
-                chatId={chats[agent.id]}
-                state={machineState(
-                  agent.id,
-                  factory,
-                  run,
-                  sessions,
-                  sessionOf({ sessionId: chats[agent.id] ?? null }, sessions),
-                )}
-                onDecide={control.decide}
-                onTalk={async (prompt) => {
-                  await editor.save();
-                  await control.talk(agent.id, prompt);
-                }}
-                onEdit={isEditing ? editor.edit : null}
-                onRemove={() => {
-                  editor.edit(removeAgent(factory, agent.id), `Removed ${agent.name}.`);
-                  setSelected(null);
-                  focus(".undo button");
-                }}
-                onClose={() => {
-                  setSelected(null);
-                  focus(`[data-agent="${agent.id}"] .body`);
+          ) : (
+            // With an error the factory was not read, and it may not be empty at all.
+            !control.error && (
+              <EmptyFloor
+                onAdd={() => add(null)}
+                onStart={() => {
+                  editor.edit(firstLine());
+                  focus(".run textarea");
                 }}
               />
-            )}
-          </div>
-        </>
-      )}
-
-      <div className="beside">
-        <section aria-labelledby="log-title">
-          <h2 id="log-title">What was done</h2>
-          <RunLog {...{ runs, sessions, now, onOpen }} />
-        </section>
-        <section aria-labelledby="rest-title">
-          <h2 id="rest-title">PRs and sessions</h2>
-          {pullRequests.length > 0 && (
-            <ul className="items">
-              {pullRequests.map(({ id, title, reason, url }) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    className="item-title link"
-                    title="Open the PR in the browser"
-                    onClick={() => void backend.openUrl(url)}
-                  >
-                    {title}
-                  </button>
-                  <span className="reason">{reason}</span>
-                </li>
-              ))}
-            </ul>
+            )
           )}
-          <SessionHistory
-            id="project-sessions"
-            {...{ board, live, now, onOpen }}
-            onRead={(read) => {
-              setOlder(read);
-              onRead(read);
+
+          <div className="beside">
+            <section aria-labelledby="log-title">
+              <h2 id="log-title">What was done</h2>
+              <RunLog {...{ runs, sessions, now, onOpen }} />
+            </section>
+            <section aria-labelledby="rest-title">
+              <h2 id="rest-title">PRs and sessions</h2>
+              <PullRequests items={items} />
+              <SessionHistory
+                id="project-sessions"
+                {...{ board, live, now, onOpen }}
+                onRead={(read) => {
+                  setOlder(read);
+                  onRead(read);
+                }}
+              />
+              <button type="button" onClick={onNewSession}>
+                New session
+              </button>
+            </section>
+          </div>
+        </div>
+
+        {agent && (
+          <AgentPanel
+            key={agent.id}
+            {...{ agent, factory, run, sessions, onOpen }}
+            chatId={chats[agent.id]}
+            state={machineState(
+              agent.id,
+              factory,
+              run,
+              sessions,
+              sessionOf({ sessionId: chats[agent.id] ?? null }, sessions),
+            )}
+            onDecide={control.decide}
+            onTalk={async (prompt) => {
+              await editor.save();
+              await control.talk(agent.id, prompt);
+            }}
+            onEdit={isEditing ? editor.edit : null}
+            onRemove={() => {
+              editor.edit(removeAgent(factory, agent.id), `Removed ${agent.name}.`);
+              setSelected(null);
+              focus(".undo button");
+            }}
+            onClose={() => {
+              setSelected(null);
+              focus(`[data-agent="${agent.id}"] .body`);
             }}
           />
-          <button type="button" onClick={onNewSession}>
-            New session
-          </button>
-        </section>
+        )}
       </div>
     </div>
+  );
+}
+
+function EmptyFloor({ onAdd, onStart }: { onAdd: () => void; onStart: () => void }) {
+  return (
+    <section className="nothing">
+      <h2>This factory is empty</h2>
+      <p className="muted">
+        Start with a Planner that writes the plan, a Builder that follows it, and a Reviewer that
+        sends it back or lets it out. All of it can be changed.
+      </p>
+      <div className="actions">
+        <button type="button" className="quiet" onClick={onAdd}>
+          Add one agent
+        </button>
+        <button type="button" onClick={onStart}>
+          Start with these three
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function PullRequests({ items }: { items: Item[] }) {
+  return (
+    <ul className="items">
+      {items.map(
+        ({ id, title, reason, action }) =>
+          action.kind === "open" && (
+            <li key={id}>
+              <button
+                type="button"
+                className="item-title link"
+                title="Open the PR in the browser"
+                onClick={() => void backend.openUrl(action.url)}
+              >
+                {title}
+              </button>
+              <span className="reason">{reason}</span>
+            </li>
+          ),
+      )}
+    </ul>
   );
 }
