@@ -80,6 +80,12 @@ function toSession(one: DemoSession): Session {
   };
 }
 
+/** More at each turn, and not the same for everybody. */
+function tokensOf(id: string): number {
+  const turns = (sessions.get(id)?.said ?? []).filter(({ from }) => from === "person").length;
+  return turns * (38_000 + ((Number(id.split("-")[1]) * 23) % 97) * 1_000);
+}
+
 /** The first time it finds something to fix, and the second time it does not. */
 function answerTo(
   prompt: string,
@@ -100,6 +106,7 @@ export const demoSessions = {
   of: (project: string) =>
     [...sessions.values()].filter((one) => one.project === project).map(toSession),
   said: (id: string) => sessions.get(id)?.said,
+  tokens: tokensOf,
   /** The id of the new session. */
   start: (project: string, folder: string, prompt: string) =>
     beginSession(project, folder, prompt, Date.now()).id,
@@ -196,7 +203,8 @@ function playedRun(
     endTurn(session, text, now - MINUTE, !isError && !limitEndsAt);
     session.limit = limitEndsAt ? { text, endsAt: limitEndsAt } : undefined;
     const last = { id: "last", ...session.said.at(-1)! };
-    run = advance(run, [{ stepId: step.id, session: toSession(session), last }], now);
+    const seen = { session: toSession(session), last, tokens: tokensOf(session.id) };
+    run = advance(run, [{ stepId: step.id, ...seen }], now);
     startAll();
   });
   return { ...EMPTY_RECORD, factory, runs: [run] };

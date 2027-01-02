@@ -2,13 +2,14 @@ import { join } from "../domain/conversation";
 import type { Range, Session, Stretch, Transcript } from "../domain/types";
 import * as claudeCode from "./claude-code";
 import * as codex from "./codex";
-import type { LiveSessions, RawSession } from "./shared";
+import type { LiveSessions, Picked, RawSession } from "./shared";
 
 export { checkChosen, parseChosen, parseLiveSessions, sendReply, START_CHOICES } from "./claude-code";
 export type { LiveSessions, RawSession };
 
 const PARSERS = { "claude-code": claudeCode.parseSession, codex: codex.parseSession };
 const REPLIES = { "claude-code": claudeCode.findReply, codex: () => "unsupported" as const };
+const IDLE = { "claude-code": claudeCode.isIdle, codex: () => false };
 const MESSAGES = { "claude-code": claudeCode.parseMessages, codex: codex.parseMessages };
 
 /** The id, as in `Session`, of a session that was just started, or its beginning. */
@@ -61,12 +62,25 @@ export function parseSession(
         id: `${raw.provider}-${session.id}`,
         cwd: raw.cwd,
         reply: REPLIES[raw.provider](raw, session.state, live),
+        isIdle: IDLE[raw.provider](raw.id, session.state, live),
         transcript: { format: raw.provider, file: raw.file },
       }
     );
   } catch {
     return null;
   }
+}
+
+/**
+ * What a session and its subagents spent, or null if that is not known. It goes through the whole
+ * files, so it is only for a session that just ended its part in a run.
+ */
+export async function readTokens(
+  { format, file }: Transcript,
+  readFields: (file: string, picked: Picked) => Promise<unknown[][]>,
+): Promise<number | null> {
+  if (format !== "claude-code") return null;
+  return claudeCode.countTokens(await readFields(file, claudeCode.TOKENS));
 }
 
 /** Complete lines of a file, and where they are in it. */

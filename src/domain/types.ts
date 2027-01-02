@@ -30,6 +30,8 @@ export interface Session {
   resumeCommand: string;
   /** Where to send a prompt, or why it cannot take one now. */
   reply: Reply | NoReply;
+  /** Its turn ended, and its process is still there, in no window that Chiyo knows of. */
+  isIdle?: boolean;
   transcript: Transcript;
 }
 

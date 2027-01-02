@@ -15,6 +15,12 @@ export interface RawSession {
   lines: string[];
 }
 
+/** Which lines of a session matter, by what is written in them, and the JSON pointers to read there. */
+export interface Picked {
+  marks: string[];
+  fields: string[];
+}
+
 /** What a file alone can tell. The rest depends on what is running now. */
 export type ParsedSession = Omit<Session, "cwd" | "reply" | "transcript">;
 

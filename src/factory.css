@@ -744,6 +744,8 @@ main:has(.factory) {
 
 .daily .choices input {
   width: auto;
+  /* WebKit would draw the handle over the minutes. */
+  resize: none;
   padding: 6px 8px;
   color: var(--text);
 }
@@ -971,6 +973,10 @@ summary {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.spent {
+  margin-top: 12px;
 }
 
 .earlier {

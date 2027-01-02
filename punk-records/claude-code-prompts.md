@@ -9,7 +9,7 @@
   the project's folder, the agent makes its own before its first edit, and the session's file moves
   to that worktree's folder.
 - `claude stop` takes those 8 digits too, and says it worked for a session it already stopped. The
-  worktree the session made stays, and stays locked: `git worktree unlock` comes before removing it.
+  worktree it made stays, even with another agent in it, and locked: `git worktree unlock` it first.
 - It refuses a folder where the person never accepted the trust prompt. With an empty prompt it
   starts an idle session, without an error.
 - A new git repository inside a trusted one is not trusted either, so an agent cannot try `--bg` in a

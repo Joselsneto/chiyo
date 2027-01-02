@@ -16,6 +16,9 @@
 - **A start at a set time is skipped, never made up for:** the person expects agents at that hour and not
   when the computer wakes up. The day is saved with the run, before any agent starts, so that another
   Chiyo, a restart or a new time cannot start it again.
+- **What a step spent is read once, from the whole file, when its result is taken:** adding it up at each
+  refresh would miss what was written while Chiyo was closed or reading less often. If any part is
+  missing nothing is shown, because a smaller number looks right.
 - **Nobody waits for a belt that closes a loop:** if loops counted, two builders whose reviewer sends
   work back to both would wait for each other and work one after the other.
 - **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.

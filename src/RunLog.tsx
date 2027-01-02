@@ -1,5 +1,6 @@
 import { sessionOf, type Run, type Step } from "./domain/factory";
 import { startedByItself } from "./domain/daily";
+import { inTokens, spentIn } from "./domain/spending";
 import { timeAgo } from "./domain/time";
 import type { Session } from "./domain/types";
 import { Markdown } from "./Markdown";
@@ -21,6 +22,7 @@ export function RunLog(props: {
       <p className="task">{last.task}</p>
       {last.byItself && <p className="muted">{startedByItself(last, now)}</p>}
       <Steps run={last} sessions={sessions} onOpen={onOpen} />
+      <Spent run={last} />
       {earlier.slice(0, EARLIER_SHOWN).map((run) => (
         <details key={run.id} className="earlier">
           <summary>
@@ -31,6 +33,7 @@ export function RunLog(props: {
             </span>
           </summary>
           <Steps run={run} sessions={sessions} onOpen={onOpen} />
+          <Spent run={run} />
         </details>
       ))}
     </>
@@ -49,6 +52,7 @@ function Steps(props: { run: Run; sessions: Session[]; onOpen: (session: Session
             <div>
               <strong>{name}</strong>
               <span className="reason">{whatHappened(step, run)}</span>
+              {step.tokens !== undefined && <span className="reason">{inTokens(step.tokens)}</span>}
               {session && (
                 <button
                   type="button"
@@ -72,6 +76,17 @@ function Steps(props: { run: Run; sessions: Session[]; onOpen: (session: Session
         );
       })}
     </ol>
+  );
+}
+
+function Spent({ run }: { run: Run }) {
+  const spent = spentIn(run);
+  if (!spent) return null;
+  return (
+    <p className="muted spent">
+      {spent.isAll ? "" : "At least "}
+      {inTokens(spent.tokens)} in all, not counting what was read again
+    </p>
   );
 }
 

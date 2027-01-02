@@ -63,6 +63,12 @@ export interface Step {
   result: string | null;
   outcome: string | null;
   error: string | null;
+  /** What it spent, with any earlier try, once it has a result. Absent if that is not known. */
+  tokens?: number;
+  /** What the person had it try again spent. Null if that is not known, absent if it never did. */
+  earlierTokens?: number | null;
+  /** It did not start because the run got to its ceiling, and it asks for all the others. */
+  atCeiling?: true;
   /** When the usage limit that paused it ends. */
   resumesAt: number | null;
   startedAt: number | null;
@@ -82,6 +88,8 @@ export interface Run {
   endedAt: number | null;
   /** The person ended it. */
   stopped: boolean;
+  /** How many steps it can take, once the person let it go on beyond the usual. */
+  ceiling?: number;
   /** Nobody clicked: the time of its `Daily` came. */
   byItself?: true;
 }

@@ -15,6 +15,7 @@ import {
   agentOf,
   canDecide,
   decide,
+  handedOver,
   newRun,
   notStarted,
   reopened,
@@ -51,6 +52,8 @@ export function keepFactories() {
   const moving = new Set<string>();
   /** Since when it is not known what the sessions of a run are doing. */
   const blindSince = new Map<string, number>();
+  /** The steps whose sessions were dealt with, by id. Each one is tried once, even if it fails. */
+  const released = new Set<string>();
 
   const keptOf = (path: string): Kept =>
     all[path] ?? { record: EMPTY_RECORD, error: null, isUnreadable: true };
@@ -144,6 +147,7 @@ export function keepFactories() {
    * when that is not known. An agent in the middle of its work could look finished then.
    */
   const move = async (path: string, sessions: Session[] | null, now: number) => {
+    if (sessions) releaseNext(path, sessions);
     const run = activeRun(keptOf(path).record);
     if (sessions || !run) {
       if (blindSince.delete(path) && keptOf(path).error === BLIND) show(path, { error: null });
@@ -158,7 +162,7 @@ export function keepFactories() {
       const watched = run.steps.filter(
         (step) => step.sessionId && (step.state === "working" || canDecide(step)),
       );
-      const seen = await Promise.all(watched.map((step) => look(step, sessions)));
+      const seen = await Promise.all(watched.map((step) => lookAtResult(step, sessions)));
       await changeRun(path, run.id, (latest) =>
         advance(
           latest,
@@ -189,11 +193,35 @@ export function keepFactories() {
     }).catch((cause) => show(path, { error: messageOf(cause) }));
   };
 
+  /**
+   * One at each refresh, which is soon enough. Also after the run ended, if Chiyo was closed, or if
+   * the next one started by itself right after it.
+   */
+  const releaseNext = (path: string, sessions: Session[]) => {
+    const step = keptOf(path)
+      .record.runs.flatMap(handedOver)
+      .find((one) => !released.has(one.id) && sessionOf(one, sessions)?.isIdle);
+    if (step) void release(path, step);
+  };
+
+  /** Gives back the memory of an agent that did its part. Its conversation can still go on. */
+  const release = async (path: string, step: Step) => {
+    released.add(step.id);
+    // The person may have answered it since the last refresh.
+    const sessions = await sessionsNow(path, step, Date.now());
+    const seen = sessions && (await look(step, sessions));
+    if (!seen?.session?.isIdle) return void released.delete(step.id);
+    // They talked with it after its result, so it is theirs.
+    if (seen.last && seen.last.text !== step.result) return;
+    // Nothing is lost if it fails: Claude Code ends what stays idle, only later.
+    await backend.stopSession(seen.session.id).catch(() => {});
+  };
+
   /** The person may have answered the agent a moment ago. Only what they saw moves on. */
   const checkAsSeen = async (path: string, run: Run, step: Step) => {
     const now = Date.now();
     const sessions = await sessionsNow(path, step, now);
-    const seen = sessions && (await look(step, sessions));
+    const seen = sessions && (await lookAtResult(step, sessions));
     if (!seen) throw "Could not check if it went back to work. Nothing moved on. Try again in a moment.";
     await changeRun(path, run.id, (latest) => advance(latest, [seen], now));
     const { session, last } = seen;
@@ -314,6 +342,17 @@ async function look(step: Step, sessions: Session[]): Promise<Seen | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Also what it spent, if there is a result to take. That goes through the session's whole files, and
+ * the run goes on all the same without it.
+ */
+async function lookAtResult(step: Step, sessions: Session[]): Promise<Seen | null> {
+  const seen = await look(step, sessions);
+  if (!seen?.session || !seen.last?.endsTurn) return seen;
+  const tokens = await backend.tokens(seen.session.transcript).catch(() => null);
+  return { ...seen, tokens: tokens ?? undefined };
 }
 
 /** With the one of the step among them. Null if it is not known what they are doing. */

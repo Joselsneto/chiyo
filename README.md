@@ -95,11 +95,17 @@ its part, and its result goes to the next one.
   to say which. If it does not, you choose.
 - An agent with several results on the way waits for all of them. Branches work at the same time.
 - An agent works at most 3 times in a run by itself. Then the run stops and asks you.
+- All of them together work at most 20 times. Then no other starts, the ones at work finish, and one
+  agent asks you for all the others. If you go on, they can work 20 more times.
 - An agent can also wait for your approval before its result moves on.
 - A usage limit pauses the run, and no other agent starts. About a minute after the limit ends, Chiyo
   continues the conversations it stopped, where they were. No other failure is tried again by itself.
 - The work goes from agent to agent in the same worktree when there is one line to follow. Branches get
   one worktree each. Agents are told to commit there, and not to push unless your instructions say so.
+- Once the next agent is at work with its result, an agent's session is stopped, which gives its memory
+  back. You can still open it and go on with the conversation. The ones whose result went to nobody
+  else, such as the last one, stay, and so do the ones you talked with. A terminal where you had it open
+  with `claude attach` closes it, and says how to come back.
 - With Chiyo closed, the agents at work finish, but no other starts until you open it again.
 
 Chiyo keeps each factory, with its last 10 runs, in a file of its own, in its settings folder.
@@ -125,6 +131,11 @@ stops on the machine that has it.
     it does not start. The same if the last task did not end, or waits for you or for a usage limit.
   - For a day, the project's card says what started by itself, or why it did not.
   - To look before anything changes, have the first agent show you its result before it moves on.
+- **What was done** shows the tokens that each agent spent until its result, and the whole run. It counts
+  what they, and the agents they called, read for the first time and wrote. At each step they also read
+  the conversation again from a cache. That is many times more and is left out. Chiyo only shows what
+  Claude Code recorded. **At least** means that some of it is not known, such as what an agent without a
+  result spent.
 - **Talk to it alone**, on any agent, starts a conversation with its instructions, outside the run.
 
 During a run the floor shows the factory it started with. What you change then is for the next one.
