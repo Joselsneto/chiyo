@@ -87,7 +87,7 @@ function pullRequestItem(pr: PullRequest): Item[] {
       ...verdict,
       title: `#${pr.number} ${pr.title}`,
       since: pr.updatedAt,
-      action: { kind: "open", url: pr.url },
+      action: { kind: "open", pr },
     },
   ];
 }

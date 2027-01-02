@@ -76,6 +76,11 @@ export interface Backend {
   /** False, without saving it, if it does not come right after the version that is stored. */
   saveFactory(path: string, record: FactoryRecord): Promise<boolean>;
   pullRequests(path: string): Promise<PullRequest[]>;
+  /**
+   * Only for a click of the person. Throws if GitHub refuses it, as it does when the PR is no longer
+   * at the commit that was read.
+   */
+  mergePullRequest(path: string, pr: PullRequest): Promise<void>;
   openUrl(url: string): Promise<void>;
   /** Shows it outside the window, where the system has a place for it. */
   showWaitingCount(count: number): Promise<void>;
@@ -157,6 +162,8 @@ const nativeBackend: Backend = {
   loadFactory: async (path) => parseFactory(await invoke("load_factory", { path })),
   saveFactory: (path, record) => invoke("save_factory", { path, record }),
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
+  mergePullRequest: (path, { number, commit }) =>
+    invoke("merge_pull_request", { path, number, commit }),
   openUrl,
   showWaitingCount: (count) => invoke("show_waiting_count", { count }),
   loadDismissed: () => parseDismissed(localStorage.getItem(DISMISSED_KEY)),

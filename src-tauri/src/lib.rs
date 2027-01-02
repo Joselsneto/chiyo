@@ -128,6 +128,11 @@ fn read_pull_requests(path: String) -> Result<String, String> {
     pull_requests::read(&path)
 }
 
+#[tauri::command(async)]
+fn merge_pull_request(path: String, number: u32, commit: String) -> Result<(), String> {
+    pull_requests::merge(&path, number, &commit)
+}
+
 /// How many items are waiting for the person. Only macOS has where to show it.
 #[tauri::command]
 fn show_waiting_count(app: AppHandle, count: u32) -> Result<(), String> {
@@ -170,6 +175,7 @@ pub fn run() {
             stop_claude_session,
             resume_claude_session,
             read_pull_requests,
+            merge_pull_request,
             show_waiting_count
         ])
         .build(tauri::generate_context!())

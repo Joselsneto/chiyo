@@ -118,6 +118,8 @@ export interface PullRequest {
   hasConflict: boolean;
   checks: Checks;
   verification: Verification;
+  /** The latest one when it was read, so that only what the person saw can be merged. */
+  commit: string;
   updatedAt: number;
 }
 
@@ -133,7 +135,7 @@ export interface Item {
   /** Another agent already checked it, so it is the quickest for the person to finish. */
   verified?: boolean;
   action:
-    | { kind: "open"; url: string }
+    | { kind: "open"; pr: PullRequest }
     | { kind: "resume"; session: Session }
     /** A step of the project's run. */
     | { kind: "factory"; stepId: string };

@@ -35,6 +35,7 @@ const parse = (over: object) =>
         isDraft: false,
         mergeable: "CONFLICTING",
         updatedAt: "2027-01-02T12:00:00Z",
+        headRefOid: "0514bb7",
         labels: [],
         statusCheckRollup: null,
         ...over,
@@ -43,7 +44,7 @@ const parse = (over: object) =>
   )[0];
 
 it("converts the gh response", () => {
-  expect(parse({})).toMatchObject({ number: 7, hasConflict: true, checks: "none" });
+  expect(parse({})).toMatchObject({ number: 7, hasConflict: true, checks: "none", commit: "0514bb7" });
 });
 
 describe("verification", () => {

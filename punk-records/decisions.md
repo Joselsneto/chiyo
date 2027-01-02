@@ -23,6 +23,10 @@
   work back to both would wait for each other and work one after the other.
 - **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.
   That is why Noodle, which merges locally into the main branch, was ruled out.
+- **Merge is a button, and only the person's click uses it:** the owner asked for it, to finish a PR
+  without leaving the board. It asks once more, because a merge cannot be taken back, and it
+  merges only the commit that was on the screen, because the board can be a minute old. No factory,
+  agent or timer may call it.
 - **pstack as the orchestrator:** instead of building one, we use the `autopilot-stack` playbook,
   which stops at "PR verified".
 - **CI on Linux, not macOS:** GitHub can run out of macOS machines, and then a job fails without

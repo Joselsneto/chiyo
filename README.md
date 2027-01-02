@@ -38,6 +38,10 @@ A PR that another agent has checked says **Verified** and comes first. Chiyo loo
 GitHub: the `verified` label on the PR, and a commit status also called `verified`, which a new commit
 leaves behind. `scripts/verified.sh <PR> <commit>` adds both, and works in any repository's folder.
 
+**Merge**, on a PR that waits for you, asks once more and then merges it on GitHub, the way you usually
+merge in that repository. It merges the commit Chiyo showed you: if there is a newer one, GitHub refuses.
+The repository's rules still apply, and the branches on your computer stay as they are.
+
 **Dismiss** takes a session you have already seen off the board until it has new activity.
 
 Click a project's card to expand it and see every session that is running or ran there, including

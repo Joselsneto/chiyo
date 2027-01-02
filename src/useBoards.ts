@@ -35,6 +35,7 @@ export function useBoards() {
   const [error, setError] = useState<string | null>(null);
   const cache = useRef<Record<string, Reading>>({});
   const reading = useRef(false);
+  const lastRefresh = useRef(0);
   const [factories] = useState(keepFactories);
   const kept = useSyncExternalStore(factories.subscribe, factories.all);
 
@@ -42,6 +43,7 @@ export function useBoards() {
     // A slow read must not pile up with the next one.
     if (reading.current && !force) return;
     reading.current = true;
+    const turn = ++lastRefresh.current;
     try {
       const startedAt = Date.now();
       const live = await backend.liveSessions();
@@ -55,6 +57,8 @@ export function useBoards() {
           // Only now is it known whether the last task ended.
           await factories.startDaily(path, sessions);
           const next = await readProject(path, startedAt, read, cache.current[path], force);
+          // A forced one started meanwhile, and this one may still have a PR that was just merged.
+          if (turn !== lastRefresh.current) return;
           cache.current = { ...cache.current, [path]: next };
         }),
       );
@@ -62,7 +66,8 @@ export function useBoards() {
       setLive(live);
       setNow(Date.now());
     } finally {
-      reading.current = false;
+      // Otherwise the next one would start before the forced one ends, and take its place.
+      if (turn === lastRefresh.current) reading.current = false;
     }
   }, [factories]);
 
@@ -140,6 +145,14 @@ export function useBoards() {
         if (activeRun(factories.control(path).record)) throw "Stop this project's factory first.";
         return backend.removeProject(path);
       }),
+    /** Ends when the board already shows it, also when GitHub refuses: what was on it was old. */
+    mergePullRequest: async (path: string, pr: PullRequest) => {
+      try {
+        await backend.mergePullRequest(path, pr);
+      } finally {
+        await refresh(projects ?? [], true);
+      }
+    },
     factoryOf: factories.control,
     dismissSession,
     notifies,
