@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { timeAgo, timeOfDay } from "./time";
+import { parseTime, timeAgo, timeOfDay } from "./time";
 
 it("tells time the way people do", () => {
   const now = 1_000_000_000_000;
@@ -16,4 +16,21 @@ it("says the day only when it is not today", () => {
   const now = new Date(2027, 0, 5, 9).getTime();
   expect(timeOfDay(new Date(2027, 0, 5, 14, 5).getTime(), now)).toBe("14:05");
   expect(timeOfDay(new Date(2027, 0, 6, 0, 30).getTime(), now)).toBe("6 Jan, 00:30");
+});
+
+it.each<[string, string | null]>([
+  ["0745", "07:45"],
+  ["745", "07:45"],
+  ["07:45", "07:45"],
+  [" 7:45 ", "07:45"],
+  ["7h45", "07:45"],
+  ["07H45", "07:45"],
+  ["1830", "18:30"],
+  ["000", "00:00"],
+  ["23:59", "23:59"],
+  ...["", "7", "45", "7h", "7:5", "24:00", "2400", "7:60", "760", "07:45:00", "07450", "-745", "7.45", "7:45 pm", "soon"].map(
+    (text): [string, null] => [text, null],
+  ),
+])("reads the time %j as %s", (text, time) => {
+  expect(parseTime(text)).toBe(time);
 });

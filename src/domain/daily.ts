@@ -40,7 +40,7 @@ export function withDaily(
   { task, time, on }: Pick<Daily, "task" | "time" | "on">,
   now: number,
 ): FactoryRecord {
-  if (!isTime(time)) throw "Choose a time first.";
+  if (!isTime(time)) throw "Write a time such as 07:45.";
   if (on && !task.trim()) throw "Write the task first.";
   const problem = on ? problemAlone(record.factory) : null;
   if (problem) throw problem;

@@ -743,9 +743,7 @@ main:has(.factory) {
 }
 
 .daily .choices input {
-  width: auto;
-  /* WebKit would draw the handle over the minutes. */
-  resize: none;
+  width: 72px;
   padding: 6px 8px;
   color: var(--text);
 }

@@ -628,3 +628,30 @@ it("an agent that did not start at the ceiling asks to go on, without a problem"
   await click(button("Go on"));
   expect(decide).toHaveBeenCalledWith("s0", { kind: "retry" });
 });
+
+it("shows back the time that it understood, and refuses what is not one", async () => {
+  setDaily.mockImplementation(async (daily) => update(withDaily(record, daily, Date.now())));
+  await open(withLine());
+  await fill(dailyTask(), "Look for upkeep");
+  const time = field<HTMLInputElement>("At");
+  await act(async () => time.focus());
+  await fill(time, "745");
+  expect(time.value).toBe("745");
+  await act(async () => dailyTask().focus());
+  expect(time.value).toBe("07:45");
+
+  await act(async () => time.focus());
+  await fill(time, "2500");
+  await click(button("Turn on"));
+  expect(every().querySelector("[role=alert]")!.textContent).toBe("Write a time such as 07:45.");
+  expect(document.activeElement).toBe(time);
+  expect(record.daily).toBeUndefined();
+
+  // Without leaving the field, as with Enter.
+  await fill(time, "18h30");
+  expect(every().querySelector("[role=alert]")).toBeNull();
+  await act(async () => every().querySelector("form")!.requestSubmit());
+  expect(record.daily).toMatchObject({ time: "18:30", on: true });
+  expect(time.value).toBe("18:30");
+  expect(every().querySelector("summary")!.textContent).toContain("Every day at 18:30");
+});

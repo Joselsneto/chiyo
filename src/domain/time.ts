@@ -20,3 +20,9 @@ export function timeAgo(then: number, now: number): string {
   const days = Math.floor(elapsed / DAY);
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
+
+/** A time as people write it, such as "745", "0745", "7:45" or "7h45", as in "07:45". Null if it is not one. */
+export function parseTime(text: string): string | null {
+  const [, hours = "", minutes = ""] = /^(\d{1,2})[:h]?(\d{2})$/i.exec(text.trim()) ?? [];
+  return hours && Number(hours) < 24 && Number(minutes) < 60 ? `${hours.padStart(2, "0")}:${minutes}` : null;
+}

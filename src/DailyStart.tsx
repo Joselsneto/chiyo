@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { dailyNews, nextStart, problemAlone } from "./domain/daily";
 import type { Factory, FactoryRecord } from "./domain/factory";
 import type { FactoryControl } from "./domain/factory-control";
-import { timeOfDay } from "./domain/time";
+import { parseTime, timeOfDay } from "./domain/time";
 import { useAction } from "./useAction";
 
 const MORNING = "09:00";
@@ -21,13 +21,15 @@ export function DailyStart(props: {
   // Null is what is saved, which another Chiyo can change too.
   const [task, setTask] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
-  const { busy, error, act } = useAction();
+  const { busy, error, act, clear } = useAction();
   const field = useRef<HTMLTextAreaElement>(null);
+  const timeField = useRef<HTMLInputElement>(null);
 
   const shownTask = task ?? daily?.task ?? "";
   const shownTime = time ?? daily?.time ?? MORNING;
+  const readTime = parseTime(shownTime);
   const problem = problemAlone(factory);
-  const isSaved = daily?.on && shownTask === daily.task && shownTime === daily.time;
+  const isSaved = daily?.on && shownTask === daily.task && readTime === daily.time;
   const canSet = !busy && !isSaved && !problem && shownTask.trim() !== "";
   const news = dailyNews(record, now);
 
@@ -35,9 +37,9 @@ export function DailyStart(props: {
     event.preventDefault();
     if (!canSet) return;
     // The button is about to be disabled, and the keyboard would be left nowhere.
-    field.current?.focus();
+    (readTime ? field : timeField).current?.focus();
     void act(async () => {
-      await onSet({ task: shownTask, time: shownTime, on: true });
+      await onSet({ task: shownTask, time: readTime ?? "", on: true });
       setTask(null);
       setTime(null);
     });
@@ -82,12 +84,18 @@ export function DailyStart(props: {
             <div className="choices">
               <label>
                 At
+                {/* In WebKit, typing 0745 in a field made for times gives 23:00. */}
                 <input
-                  type="time"
-                  required
+                  ref={timeField}
+                  autoComplete="off"
+                  placeholder="07:45"
                   value={shownTime}
                   readOnly={busy}
-                  onChange={(event) => setTime(event.target.value)}
+                  onChange={(event) => {
+                    clear();
+                    setTime(event.target.value);
+                  }}
+                  onBlur={() => time !== null && readTime && setTime(readTime)}
                 />
               </label>
             </div>
