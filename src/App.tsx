@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { backend, isDemo } from "./backend";
 import type { Item, Project, ProjectBoard, Reply, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
@@ -25,6 +25,8 @@ export function App() {
     addProject,
     removeProject,
     dismissSession,
+    notifies,
+    toggleNotifications,
   } = useBoards();
   const [prompting, setPrompting] = useState<Prompting | null>(null);
   const [sent, setSent] = useState(false);
@@ -34,12 +36,25 @@ export function App() {
   };
   const waiting = waitingItems(boards);
 
+  const waitingCount = waiting.length;
+  useEffect(() => {
+    void backend.showWaitingCount(waitingCount);
+  }, [waitingCount]);
+
   return (
     <main>
       <header>
         <h1>Chiyo</h1>
         {isDemo && <span className="demo">sample data</span>}
         <div className="actions">
+          <button
+            type="button"
+            className="quiet"
+            title="Tells you when something starts waiting for you."
+            onClick={toggleNotifications}
+          >
+            Notifications: {notifies ? "on" : "off"}
+          </button>
           <button type="button" className="quiet" onClick={() => void refresh()}>
             Refresh
           </button>

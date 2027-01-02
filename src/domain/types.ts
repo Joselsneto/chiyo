@@ -90,6 +90,8 @@ export interface ProjectBoard {
   /** The ones read for the board, including those with nothing to show in `items`. */
   sessions: Session[];
   lastActivity: number | null;
+  /** False until GitHub answers for the first time. */
+  knowsPullRequests: boolean;
   /** Why the PRs could not be read, in plain language. */
   githubNotice: string | null;
 }

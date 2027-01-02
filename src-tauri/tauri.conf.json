@@ -11,7 +11,14 @@
   },
   "app": {
     "windows": [
-      { "title": "Chiyo", "width": 1080, "height": 760, "minWidth": 480, "minHeight": 420 }
+      {
+        "title": "Chiyo",
+        "width": 1080,
+        "height": 760,
+        "minWidth": 480,
+        "minHeight": 420,
+        "backgroundThrottling": "throttle"
+      }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"

@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The bare minimum: choose a folder and open GitHub PRs in the browser.",
+  "description": "The bare minimum: choose a folder, notify and open GitHub PRs in the browser.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "dialog:allow-open",
+    "notification:allow-is-permission-granted",
+    "notification:allow-notify",
     { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://github.com/*" }] }
   ]
 }

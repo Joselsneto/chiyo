@@ -45,6 +45,13 @@ dismissed ones. It goes back to the 50 most recent sessions of each agent, and s
 are older ones. Sessions from a deleted worktree are included if it was in the project's
 `.claude/worktrees`, where Claude Code creates them.
 
+On macOS, the menu bar shows how many items are waiting for you. Closing the window keeps Chiyo there,
+reading less often: click the icon to open it again, or right-click it to quit.
+
+A notification tells you when something new starts waiting for you: one per item, or a single one for
+several at once. **Notifications**, at the top, turns them off. The first time, macOS asks whether
+Chiyo may send them.
+
 ## Starting and answering sessions
 
 **New session**, on a project's card, hands what you write to `claude --bg` in that project's

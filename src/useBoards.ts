@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backend } from "./backend";
 import { dismiss } from "./domain/dismissed";
+import { newlyWaiting, notificationFor } from "./domain/news";
 import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
 import type { LiveSessions } from "./providers";
 
-const SESSIONS_EVERY_MS = 5_000;
-/** GitHub limits calls per hour, so PRs are read less often. */
-const PULL_REQUESTS_EVERY_MS = 60_000;
+/**
+ * GitHub limits calls per hour, so PRs are read less often.
+ * When nobody can see the window everything is, to save battery.
+ */
+const EVERY_MS = {
+  visible: { sessions: 5_000, pullRequests: 60_000 },
+  hidden: { sessions: 30_000, pullRequests: 120_000 },
+};
+const every = () => EVERY_MS[document.visibilityState];
 
 interface Reading {
   sessions: Session[];
-  pullRequests: PullRequest[];
+  pullRequests: PullRequest[] | null;
   githubNotice: string | null;
   pullRequestsReadAt: number;
 }
@@ -20,6 +27,7 @@ export function useBoards() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [readings, setReadings] = useState<Record<string, Reading>>({});
   const [dismissed, setDismissed] = useState(backend.loadDismissed);
+  const [notifies, setNotifies] = useState(backend.loadNotifies);
   const [now, setNow] = useState(Date.now);
   const [error, setError] = useState<string | null>(null);
   const cache = useRef<Record<string, Reading>>({});
@@ -61,9 +69,18 @@ export function useBoards() {
 
   useEffect(() => {
     if (!projects) return;
-    void refresh(projects);
-    const timer = setInterval(() => void refresh(projects), SESSIONS_EVERY_MS);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      clearInterval(timer);
+      void refresh(projects);
+      timer = setInterval(() => void refresh(projects), every().sessions);
+    };
+    start();
+    document.addEventListener("visibilitychange", start);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", start);
+    };
   }, [projects, refresh]);
 
   const boards: ProjectBoard[] = sortBoards(
@@ -74,6 +91,19 @@ export function useBoards() {
         : [];
     }),
   );
+
+  const seen = useRef<ProjectBoard[]>([]);
+  useEffect(() => {
+    const notification = notificationFor(newlyWaiting(seen.current, boards));
+    // Kept up to date even when turned off, so turning it on does not announce old items.
+    seen.current = boards;
+    if (notification && notifies) void backend.notify(notification);
+  });
+
+  const toggleNotifications = () => {
+    setNotifies(!notifies);
+    backend.saveNotifies(!notifies);
+  };
 
   const dismissSession = (session: Session) => {
     const next = dismiss(dismissed, session, Date.now());
@@ -91,6 +121,8 @@ export function useBoards() {
     addProject: () => change(backend.pickAndAddProject),
     removeProject: (path: string) => change(() => backend.removeProject(path)),
     dismissSession,
+    notifies,
+    toggleNotifications,
   };
 }
 
@@ -102,7 +134,7 @@ async function readProject(
   force: boolean,
 ): Promise<Reading> {
   const sessions = await backend.sessions(path, now, live).catch(() => previous?.sessions ?? []);
-  const isFresh = previous && now - previous.pullRequestsReadAt < PULL_REQUESTS_EVERY_MS;
+  const isFresh = previous && now - previous.pullRequestsReadAt < every().pullRequests;
   if (isFresh && !force) return { ...previous, sessions };
 
   try {
@@ -112,7 +144,7 @@ async function readProject(
     // When offline, show the PRs from the last read along with the notice.
     return {
       sessions,
-      pullRequests: previous?.pullRequests ?? [],
+      pullRequests: previous?.pullRequests ?? null,
       githubNotice: messageOf(cause),
       pullRequestsReadAt: now,
     };

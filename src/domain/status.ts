@@ -17,18 +17,19 @@ const PRIORITY: Record<Status, number> = { waiting: 0, problem: 1, working: 2, i
 export function buildBoard(
   project: Project,
   sessions: Session[],
-  pullRequests: PullRequest[],
+  /** Null until GitHub answers for the first time. */
+  pullRequests: PullRequest[] | null,
   githubNotice: string | null,
   now: number,
   dismissed: Dismissed = {},
 ): ProjectBoard {
   const items = [
-    ...pullRequests.flatMap(pullRequestItem),
+    ...(pullRequests ?? []).flatMap(pullRequestItem),
     ...sessionItems(sessions, now, dismissed),
   ].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.since - a.since);
   const activity = [
     ...sessions.map((session) => session.lastActivity),
-    ...pullRequests.map((pr) => pr.updatedAt),
+    ...(pullRequests ?? []).map((pr) => pr.updatedAt),
   ];
   return {
     project,
@@ -36,6 +37,7 @@ export function buildBoard(
     items,
     sessions,
     lastActivity: activity.length > 0 ? Math.max(...activity) : null,
+    knowsPullRequests: pullRequests !== null,
     githubNotice,
   };
 }

@@ -3,6 +3,8 @@
 
 mod claude;
 mod codex;
+#[cfg(target_os = "macos")]
+mod menu_bar;
 mod projects;
 mod pull_requests;
 mod sessions;
@@ -81,9 +83,30 @@ fn read_pull_requests(path: String) -> Result<String, String> {
     pull_requests::read(&path)
 }
 
+/// How many items are waiting for the person. Only macOS has where to show it.
+#[tauri::command]
+fn show_waiting_count(app: AppHandle, count: u32) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    menu_bar::show_count(&app, count).map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, count);
+    Ok(())
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .setup(|app| Ok(menu_bar::setup(app)?))
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                menu_bar::close_window(window);
+            }
+        });
+    builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             list_projects,
@@ -97,8 +120,16 @@ pub fn run() {
             start_claude_session,
             stop_claude_session,
             resume_claude_session,
-            read_pull_requests
+            read_pull_requests,
+            show_waiting_count
         ])
-        .run(tauri::generate_context!())
-        .expect("Chiyo failed to open");
+        .build(tauri::generate_context!())
+        .expect("Chiyo failed to open")
+        .run(|_app, _event| {
+            // A click on the Dock icon.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                menu_bar::open_window(_app);
+            }
+        });
 }
