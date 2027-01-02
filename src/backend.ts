@@ -30,6 +30,8 @@ export interface Backend {
   reply(reply: Reply, prompt: string): Promise<void>;
   pullRequests(path: string): Promise<PullRequest[]>;
   openUrl(url: string): Promise<void>;
+  /** Shows it outside the window, where the system has a place for it. */
+  showWaitingCount(count: number): Promise<void>;
   /** Not a promise, so a dismissed session never flashes on the screen when the app opens. */
   loadDismissed(): Dismissed;
   saveDismissed(dismissed: Dismissed): void;
@@ -73,6 +75,7 @@ const nativeBackend: Backend = {
     }),
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
   openUrl,
+  showWaitingCount: (count) => invoke("show_waiting_count", { count }),
   loadDismissed: () => parseDismissed(localStorage.getItem(DISMISSED_KEY)),
   saveDismissed: (dismissed) => localStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed)),
 };
