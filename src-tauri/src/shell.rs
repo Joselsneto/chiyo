@@ -24,14 +24,18 @@ pub fn run(program: &str, args: &[&str], cwd: &str) -> Result<Output, String> {
 }
 
 /// For a question to `claude`, read from its input. Without `QUIET_CLAUDE`, because with it the answer
-/// is an old one that it kept, often incomplete.
+/// is an old one that it kept, often incomplete. What else that would silence is turned off by name.
 pub fn run_with_input(
     program: &str,
     args: &[&str],
     input: &str,
     cwd: &str,
 ) -> Result<Output, String> {
-    wait(limited(program, args, cwd), program, TIMEOUT, Some(input))
+    let mut command = limited(program, args, cwd);
+    command
+        .env("DISABLE_TELEMETRY", "1")
+        .env("DISABLE_ERROR_REPORTING", "1");
+    wait(command, program, TIMEOUT, Some(input))
 }
 
 pub fn run_within(
@@ -161,13 +165,14 @@ mod tests {
     }
 
     #[test]
-    fn only_a_question_lets_claude_use_the_network_freely() {
-        let print = format!("echo ${{{QUIET_CLAUDE}-unset}}");
+    fn a_question_lets_claude_ask_anthropic_but_not_report_on_the_person() {
+        let print =
+            format!("echo ${{{QUIET_CLAUDE}-unset}} $DISABLE_TELEMETRY$DISABLE_ERROR_REPORTING");
         let quiet = run("sh", &["-c", &print], "/").unwrap();
         let question = run_with_input("sh", &[], &print, "/").unwrap();
         assert_eq!(
             (quiet.stdout.trim(), question.stdout.trim()),
-            ("1", "unset")
+            ("1", "unset 11")
         );
     }
 
