@@ -14,3 +14,6 @@
   guess from the file and how long it has been silent.
 - In its answer, `state` only exists for background sessions. An `idle` one can still be `working`
   (between steps) or `blocked` (needs the person, as when the login has expired).
+- Large metadata lines push the person's request far from the end of the file. For the title, use
+  the `last-prompt` lines: they repeat the request (up to 200 characters) close to the end. It was
+  never more than 23 KB away in 53 finished files. `lastPrompt` is `null` until someone types.

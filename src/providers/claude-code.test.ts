@@ -148,6 +148,18 @@ describe("tolerant reading", () => {
     expect(session?.title).toBe("Fix login");
   });
 
+  it("keeps the title when metadata pushes the request out of the lines that were read", () => {
+    const title = (...lines: string[]) => parseSession(raw(lines), NOW, NOT_LISTED)?.title;
+    const reminder = (lastPrompt: unknown) => JSON.stringify({ type: "last-prompt", lastPrompt });
+    const metadata = JSON.stringify({ type: "attachment", attachment: { type: "prompt_snapshot" } });
+
+    expect(title(metadata, reply("ok"), reminder("Fix login"))).toBe("Fix login");
+    expect(title(reminder("Fix login"), prompt("Create level 3"), reply("ok"))).toBe(
+      "Create level 3",
+    );
+    expect(title(reply("ok"), reminder(null))).toBe("level");
+  });
+
   it("quotes the path in the resume command", () => {
     const session = parseSession(
       raw([reply("ok")], { cwd: "/my projects/it's" }),

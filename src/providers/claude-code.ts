@@ -65,7 +65,8 @@ function liveState({ status, state, waitingFor }: Record<string, unknown>): Sess
 }
 
 export function parseSession(raw: RawSession, now: number, live: LiveStates): Session | null {
-  const entries = raw.lines.flatMap(parseLine);
+  const records = raw.lines.map(parseRecord).filter((record) => record !== null);
+  const entries = records.flatMap(toEntry);
   const last = entries.at(-1);
   if (!last) return null;
 
@@ -75,7 +76,7 @@ export function parseSession(raw: RawSession, now: number, live: LiveStates): Se
     id: raw.id,
     provider: "Claude Code",
     state: sessionState(entries, last, raw, now, live.get(raw.id)),
-    title: sessionTitle(entries) ?? branch ?? "Untitled session",
+    title: sessionTitle(records) ?? branch ?? "Untitled session",
     branch,
     lastActivity,
     resumeCommand: `cd ${shellQuote(raw.cwd)} && claude --resume ${raw.id}`,
@@ -124,8 +125,14 @@ function wasInterrupted(entry: Entry): boolean {
   return entry.blocks.some((block) => block.text?.startsWith("[Request interrupted by user"));
 }
 
-function sessionTitle(entries: Entry[]): string | null {
-  const text = entries.map(promptText).findLast((value) => value !== null);
+/**
+ * In a long conversation the request itself is too far back to be read. Claude Code keeps
+ * repeating it near the end of the file, in `last-prompt` lines.
+ */
+function sessionTitle(records: Record<string, unknown>[]): string | null {
+  const text = records
+    .flatMap((data) => (data.type === "last-prompt" ? data.lastPrompt : toEntry(data).map(promptText)))
+    .findLast((value) => typeof value === "string");
   return text ? toTitle(text) : null;
 }
 
@@ -136,9 +143,8 @@ function promptText(entry: Entry): string | null {
   return text && !/^[<[]/.test(text) ? text : null;
 }
 
-function parseLine(line: string): Entry[] {
-  const data = parseRecord(line);
-  if (!data || data.isSidechain === true || data.isMeta === true) return [];
+function toEntry(data: Record<string, unknown>): Entry[] {
+  if (data.isSidechain === true || data.isMeta === true) return [];
   if (data.type !== "user" && data.type !== "assistant") return [];
   if (!isRecord(data.message)) return [];
   return [
