@@ -32,6 +32,8 @@ it("the first agent gets the task and what it does, without empty sections", () 
   const prompt = promptFor(runWith(LINE, first), first);
   expect(prompt).toMatch(/^Plan: Add music\nand a mute button\n\nDo Plan\.\n\n/);
   expect(prompt).not.toMatch(/Delivered|Outcome|worktrees|null/);
+  // Its first line is what shows in the list of what was done.
+  expect(prompt).toContain("Start it with the result itself, not with what you are doing now.");
 });
 
 it("only the task and the agent's own instructions can ask for a push", () => {
