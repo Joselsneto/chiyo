@@ -172,3 +172,10 @@ it("does not ask for the usage limits while nobody sees the window", async () =>
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(limits).toHaveBeenCalledOnce();
 });
+
+it("does not hold the board back while the usage limits take long to arrive", async () => {
+  vi.spyOn(backend, "limits").mockReturnValue(new Promise(() => {}));
+  const sessions = vi.spyOn(backend, "sessions");
+  await click(button("Refresh"));
+  expect(sessions).toHaveBeenCalled();
+});
