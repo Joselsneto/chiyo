@@ -77,6 +77,10 @@ function running(...steps: (Partial<Step> & Pick<Step, "agentId" | "state">)[]):
 
 const button = (label: string) =>
   [...document.querySelectorAll("button")].find((one) => one.textContent === label)!;
+const line = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>(".nothing li button")].find(
+    (one) => one.querySelector("strong")!.textContent === name,
+  )!;
 const click = (element: HTMLElement) =>
   act(async () => {
     element.click();
@@ -138,7 +142,7 @@ afterEach(async () => {
 
 it("goes from nothing to a running line with one click and a task", async () => {
   await open(EMPTY_RECORD);
-  await click(button("Start with these three"));
+  await click(line("Build and review"));
   expect(names()).toEqual(["Planner", "Builder", "Reviewer"]);
   expect(saved().belts.map(({ when }) => when)).toEqual([null, null, "changes", "approved"]);
   expect(saved().agents.every(({ instructions }) => instructions.length > 100)).toBe(true);
@@ -150,6 +154,31 @@ it("goes from nothing to a running line with one click and a task", async () => 
     button("Run").click();
   });
   expect(run.mock.calls).toEqual([["Create level", undefined]]);
+});
+
+it("goes back from the wrong line with one click, until something else is done", async () => {
+  await open(EMPTY_RECORD);
+  await click(line("Fix a bug"));
+  expect(names()).toEqual(["Reproducer", "Fixer", "Checker"]);
+  expect(document.querySelector(".undo")!.textContent).toBe('Added "Fix a bug".Undo');
+  // Not in the way from the task to Run.
+  const undo = button("Undo").compareDocumentPosition(task());
+  expect(undo & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await click(button("Undo"));
+  expect(saved().agents).toEqual([]);
+  expect(document.activeElement).toBe(line("Fix a bug"));
+
+  await click(line("Build and review"));
+  await press(machine("Planner"), "ArrowDown");
+  expect(document.querySelector(".undo")).toBeNull();
+});
+
+it("does not offer to undo a line that already ran", async () => {
+  await open(EMPTY_RECORD);
+  await click(line("Build and review"));
+  await fill(task(), "Create level");
+  await click(button("Run"));
+  expect(document.querySelector(".undo")).toBeNull();
 });
 
 it("keeps the task and says why when it does not run", async () => {
@@ -180,6 +209,33 @@ it("adds an agent after another, and says what it does", async () => {
   // The cell to the right is taken, so it goes below it.
   expect([tester.x, tester.y]).toEqual([1, 1]);
   expect(saved().belts.at(-1)).toEqual({ from: "Planner", to: tester.id, when: null });
+});
+
+it("starts a new agent from a ready one, without losing what the person wrote", async () => {
+  await open(withLine());
+  await click(document.querySelector<HTMLElement>("[aria-label='Add an agent after Reviewer']")!);
+  // A plain one only needs its name, and the ready ones come right after it.
+  expect(document.activeElement).toBe(field("Name"));
+  const from = () => field<HTMLSelectElement>("Start from");
+  const added = () => saved().agents.at(-1)!;
+  await fill(from(), "Planner");
+  expect(added().name).toBe("Planner 2");
+  await fill(from(), "Explainer");
+  expect(added().name).toBe("Explainer");
+  expect(added().instructions).toContain("Answer the question");
+
+  await fill(field("What it does"), "Answer in Portuguese.");
+  expect(from().disabled).toBe(true);
+  await fill(field("What it does"), "");
+  await fill(field("Name"), "Ana");
+  await fill(from(), "Explainer");
+  expect(added().name).toBe("Ana");
+  await fill(from(), "");
+  expect(added().instructions).toBe("");
+
+  // Only for a new one. The others already have what they do.
+  await click(machine("Builder"));
+  expect(document.querySelector(".panel")!.textContent).not.toContain("Start from");
 });
 
 it("connects with the keyboard, for one outcome or out of the factory", async () => {
@@ -448,6 +504,5 @@ it("talks to one agent alone", async () => {
 it("does not offer to start over a factory that could not be read", async () => {
   await open(EMPTY_RECORD, "The file is broken.");
   expect(document.querySelector("[role=alert]")!.textContent).toBe("The file is broken.");
-  expect(button("Start with these three")).toBeUndefined();
-  expect(button("Add one agent")).toBeUndefined();
+  expect(document.querySelector(".nothing")).toBeNull();
 });

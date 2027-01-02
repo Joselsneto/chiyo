@@ -598,8 +598,41 @@ main:has(.factory) {
   margin: 0 auto 20px;
 }
 
-.nothing .actions {
-  justify-content: center;
+.nothing ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+  max-width: 720px;
+  margin: 0 auto 14px;
+  padding: 0;
+  list-style: none;
+}
+
+/* What to choose when in doubt. */
+.nothing li:first-child {
+  grid-column: 1 / -1;
+  font-size: 17px;
+}
+
+.nothing li button {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  font-size: inherit;
+  text-align: left;
+  white-space: normal;
+}
+
+.nothing li span {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.nothing li:first-child button {
+  border-color: var(--text);
 }
 
 .run {
@@ -837,6 +870,11 @@ summary {
   border-radius: 8px;
   font: inherit;
   background: var(--surface);
+}
+
+.settings > label select {
+  height: 36px;
+  padding: 6px 8px;
 }
 
 .deliveries button {
