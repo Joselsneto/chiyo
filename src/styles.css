@@ -136,14 +136,8 @@ button.quiet:hover {
 .waiting li {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 20px;
   padding: 14px 16px;
-}
-
-.waiting .error {
-  flex-basis: 100%;
-  margin: 0;
 }
 
 .waiting li + li {

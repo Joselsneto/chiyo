@@ -5,6 +5,7 @@ import { dailyNews } from "./domain/daily";
 import type { Item, Project, ProjectBoard, PullRequest, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
+import { messageOf } from "./factories";
 import { FactoryPage } from "./FactoryPage";
 import { MergeButton } from "./MergeButton";
 import { PromptDialog, type Prompting } from "./PromptDialog";
@@ -48,6 +49,16 @@ export function App() {
   };
   const [prompting, setPrompting] = useState<Prompting | null>(null);
   const [sent, setSent] = useState(false);
+  /** Not on the PR's row, which can leave the list for the same reason that GitHub refused. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const merge = async ({ name, path }: Project, pr: PullRequest) => {
+    setRefusal(null);
+    try {
+      await mergePullRequest(path, pr);
+    } catch (cause) {
+      setRefusal(`#${pr.number} in ${name}. ${messageOf(cause)}`);
+    }
+  };
   const openPrompt = (next: Prompting) => {
     setSent(false);
     setPrompting(next);
@@ -80,7 +91,14 @@ export function App() {
           >
             Notifications: {notifies ? "on" : "off"}
           </button>
-          <button type="button" className="quiet" onClick={() => void refresh()}>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              setRefusal(null);
+              void refresh();
+            }}
+          >
             Refresh
           </button>
           <button type="button" onClick={() => void addProject()}>
@@ -92,6 +110,12 @@ export function App() {
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+
+      {refusal && (
+        <p className="error" role="alert">
+          {refusal}
         </p>
       )}
 
@@ -165,7 +189,7 @@ export function App() {
                     <ItemAction
                       item={item}
                       onDismiss={dismissSession}
-                      onMerge={(pr) => mergePullRequest(project.path, pr)}
+                      onMerge={(pr) => merge(project, pr)}
                       onOpen={setOpened}
                       onOpenFactory={(stepId) => openFactory(project.path, stepId)}
                     />

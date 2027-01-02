@@ -16,6 +16,7 @@ const row = () => [...waiting().querySelectorAll("li")].find((one) => one.textCo
 const buttons = () => [...row()!.querySelectorAll("button")].map((one) => one.textContent);
 const click = (label: string) =>
   act(async () => [...row()!.querySelectorAll("button")].find((one) => one.textContent === label)!.click());
+const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(async () => {
@@ -37,6 +38,7 @@ it("asks before merging, and a second Enter cancels", async () => {
   expect(document.activeElement!.textContent).toBe("Cancel");
   await click("Cancel");
   expect(buttons()).toEqual(["Open PR", "Merge"]);
+  expect(document.activeElement!.textContent).toBe("Merge");
   expect(merge).not.toHaveBeenCalled();
 });
 
@@ -48,14 +50,75 @@ it("asks again when a new commit arrives", async () => {
   expect(buttons()).toEqual(["Open PR", "Merge"]);
 });
 
-it("says why GitHub refused, and reads the PRs again", async () => {
-  vi.spyOn(backend, "mergePullRequest").mockRejectedValue("GitHub: not allowed");
-  const read = vi.spyOn(backend, "pullRequests");
+const refresh = () =>
+  act(async () => [...document.querySelectorAll("button")].find((one) => one.textContent === "Refresh")!.click());
+const alert = () => document.querySelector("[role=alert]")?.textContent;
+
+it("says why GitHub refused, until the person refreshes or tries again", async () => {
+  const merge = vi.spyOn(backend, "mergePullRequest").mockRejectedValue("GitHub: not allowed");
   await click("Merge");
   await click("Confirm merge");
-  expect(row()!.querySelector("[role=alert]")!.textContent).toBe("GitHub: not allowed");
-  expect(read).toHaveBeenCalledWith(PATH);
+  expect(alert()).toBe("#42 in plant-catalog. GitHub: not allowed");
   expect(buttons()).toEqual(["Open PR", "Merge"]);
+
+  merge.mockReturnValue(new Promise(() => {}));
+  await click("Merge");
+  await click("Confirm merge");
+  expect(alert()).toBeUndefined();
+});
+
+it("says why GitHub refused also when the PR is no longer waiting", async () => {
+  const [pr] = await backend.pullRequests(PATH);
+  vi.spyOn(backend, "mergePullRequest").mockRejectedValue("GitHub: Head branch was modified.");
+  await click("Merge");
+  vi.spyOn(backend, "pullRequests").mockResolvedValue([{ ...pr!, commit: "newer", checks: "running" }]);
+  await click("Confirm merge");
+  expect(row()).toBeUndefined();
+  expect(alert()).toBe("#42 in plant-catalog. GitHub: Head branch was modified.");
+
+  await refresh();
+  expect(alert()).toBeUndefined();
+});
+
+it("does not let the next refresh take the place of the one after a merge", async () => {
+  const found = await backend.pullRequests(PATH);
+  const live = await backend.liveSessions();
+  let isMerged = false;
+  vi.spyOn(backend, "mergePullRequest").mockImplementation(async () => {
+    await later(500);
+    isMerged = true;
+  });
+  // One that started before the merge ends after it, and GitHub takes longer than until the next.
+  vi.spyOn(backend, "liveSessions").mockImplementation(async () => {
+    await later(1_000);
+    return live;
+  });
+  vi.spyOn(backend, "pullRequests").mockImplementation(async (path) => {
+    const now = path === PATH && !isMerged ? found : [];
+    await later(6_000);
+    return now;
+  });
+  await wait(4_800);
+  await click("Merge");
+  await click("Confirm merge");
+  await wait(8_000);
+  expect(row()).toBeUndefined();
+  await wait(20_000);
+  expect(row()).toBeUndefined();
+});
+
+it("still updates the board when every refresh is slow and one was forced", async () => {
+  const [pr] = await backend.pullRequests(PATH);
+  const sessions = backend.sessions;
+  vi.spyOn(backend, "sessions").mockImplementation(async (...args) => {
+    await later(7_000);
+    return sessions(...args);
+  });
+  await wait(9_000);
+  await refresh();
+  vi.spyOn(backend, "pullRequests").mockResolvedValue([{ ...pr!, title: "Changed" }]);
+  await wait(20_000);
+  expect(document.querySelector(".waiting")!.textContent).toContain("#42 Changed");
 });
 
 // The last one, because the sample PR is gone after it.

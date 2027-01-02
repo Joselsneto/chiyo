@@ -66,7 +66,8 @@ export function useBoards() {
       setLive(live);
       setNow(Date.now());
     } finally {
-      reading.current = false;
+      // Otherwise the next one would start before the forced one ends, and take its place.
+      if (turn === lastRefresh.current) reading.current = false;
     }
   }, [factories]);
 

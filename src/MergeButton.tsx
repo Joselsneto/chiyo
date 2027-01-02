@@ -5,48 +5,42 @@ import { useAction } from "./useAction";
 /** Asks once more, because a merge cannot be taken back. */
 export function MergeButton(props: {
   pr: PullRequest;
+  /** Shows by itself why it did not work. */
   onMerge: (pr: PullRequest) => Promise<void>;
 }) {
   const { pr, onMerge } = props;
-  const { busy, error, act, clear } = useAction();
+  const { busy, act } = useAction();
   /** The commit it was asked about. If another one arrives, the person has to look again. */
   const [asked, setAsked] = useState<string | null>(null);
+  const [cancelled, setCancelled] = useState(false);
 
   if (asked !== pr.commit && !busy) {
     return (
-      <>
-        <button
-          key="ask"
-          type="button"
-          aria-label={`Merge #${pr.number}`}
-          onClick={() => {
-            clear();
-            setAsked(pr.commit);
-          }}
-        >
-          Merge
-        </button>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </>
+      <button
+        key="ask"
+        type="button"
+        aria-label={`Merge #${pr.number}`}
+        // So that the keyboard goes on from here, and not from the top of the page.
+        autoFocus={cancelled}
+        onClick={() => {
+          setCancelled(false);
+          setAsked(pr.commit);
+        }}
+      >
+        Merge
+      </button>
     );
   }
   const merge = async () => {
-    try {
-      await onMerge(pr);
-    } finally {
-      setAsked(null);
-    }
+    await onMerge(pr);
+    setAsked(null);
   };
   return (
     <>
       <button
         type="button"
         className="confirm"
-        aria-label={`Confirm the merge of #${pr.number}`}
+        aria-label={`${busy ? "Merging…" : "Confirm merge"} #${pr.number}`}
         disabled={busy}
         onClick={() => void act(merge)}
       >
@@ -58,7 +52,10 @@ export function MergeButton(props: {
         className="quiet"
         autoFocus
         disabled={busy}
-        onClick={() => setAsked(null)}
+        onClick={() => {
+          setCancelled(true);
+          setAsked(null);
+        }}
       >
         Cancel
       </button>
