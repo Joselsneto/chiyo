@@ -26,6 +26,7 @@ interface Reading {
 export function useBoards() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [readings, setReadings] = useState<Record<string, Reading>>({});
+  const [live, setLive] = useState<LiveSessions | null>(null);
   const [dismissed, setDismissed] = useState(backend.loadDismissed);
   const [notifies, setNotifies] = useState(backend.loadNotifies);
   const [now, setNow] = useState(Date.now);
@@ -47,6 +48,7 @@ export function useBoards() {
         }),
       );
       setReadings(cache.current);
+      setLive(live);
       setNow(Date.now());
     } finally {
       reading.current = false;
@@ -113,6 +115,7 @@ export function useBoards() {
 
   return {
     boards,
+    live,
     now,
     error,
     loading: projects === null || boards.length < projects.length,

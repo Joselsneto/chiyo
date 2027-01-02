@@ -5,6 +5,7 @@ import type { Item, Project, ProjectBoard, Session, Status } from "./domain/type
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
 import { PromptDialog, type Prompting } from "./PromptDialog";
+import type { LiveSessions } from "./providers";
 import { SessionDialog } from "./SessionDialog";
 import { SessionHistory } from "./SessionHistory";
 import { useBoards } from "./useBoards";
@@ -19,6 +20,7 @@ const STATUS_LABEL: Record<Status, string> = {
 export function App() {
   const {
     boards,
+    live,
     now,
     error,
     loading,
@@ -37,10 +39,12 @@ export function App() {
     setPrompting(next);
   };
   const [opened, setOpened] = useState<Session | null>(null);
-  // The board has the latest state of the recent ones. Older ones stay as they were read.
+  // The board has the latest state of the recent ones. Older ones stay as they were last read.
   const session =
     opened &&
     (boards.flatMap((board) => board.sessions).find(({ id }) => id === opened.id) ?? opened);
+  const updateOpened = (read: Session[]) =>
+    setOpened((current) => read.find(({ id }) => id === current?.id) ?? current);
   const waiting = waitingItems(boards);
 
   const waitingCount = waiting.length;
@@ -143,8 +147,10 @@ export function App() {
                 <ProjectCard
                   key={board.project.path}
                   board={board}
+                  live={live}
                   now={now}
                   onOpen={setOpened}
+                  onRead={updateOpened}
                   onNewSession={() => openPrompt(newSessionIn(board.project))}
                   onRemove={() => void removeProject(board.project.path)}
                 />
@@ -175,12 +181,14 @@ function whereToAnswer({ action }: Item): string | null {
 
 function ProjectCard(props: {
   board: ProjectBoard;
+  live: LiveSessions | null;
   now: number;
   onOpen: (session: Session) => void;
+  onRead: (sessions: Session[]) => void;
   onNewSession: () => void;
   onRemove: () => void;
 }) {
-  const { board, now, onOpen, onNewSession, onRemove } = props;
+  const { board, live, now, onOpen, onRead, onNewSession, onRemove } = props;
   const { project, status, lastActivity, githubNotice } = board;
   const [expanded, setExpanded] = useState(false);
   const historyId = useId();
@@ -214,7 +222,16 @@ function ProjectCard(props: {
         </ul>
       )}
       {githubNotice && <p className="muted">{githubNotice}</p>}
-      {expanded && <SessionHistory id={historyId} board={board} now={now} onOpen={onOpen} />}
+      {expanded && (
+        <SessionHistory
+          id={historyId}
+          board={board}
+          live={live}
+          now={now}
+          onOpen={onOpen}
+          onRead={onRead}
+        />
+      )}
       <footer>
         <span>{lastActivity ? timeAgo(lastActivity, now) : "No recent activity"}</span>
         <button

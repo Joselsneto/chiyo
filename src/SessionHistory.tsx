@@ -3,6 +3,7 @@ import { backend } from "./backend";
 import { groupSessions } from "./domain/history";
 import { timeAgo } from "./domain/time";
 import type { History, ProjectBoard, Session, SessionState } from "./domain/types";
+import type { LiveSessions } from "./providers";
 
 export const STATE_LABEL: Record<SessionState, string> = {
   question: "needs your answer",
@@ -16,34 +17,42 @@ export const STATE_LABEL: Record<SessionState, string> = {
 export function SessionHistory(props: {
   id: string;
   board: ProjectBoard;
+  /** From the board's last refresh. Null if it could not tell what is running. */
+  live: LiveSessions | null;
   now: number;
   onOpen: (session: Session) => void;
+  /** An older session that is open is only kept up to date by what is read here. */
+  onRead: (sessions: Session[]) => void;
 }) {
-  const { id, board, now, onOpen } = props;
+  const { id, board, live, now, onOpen, onRead } = props;
   const { project, sessions } = board;
   const [history, setHistory] = useState<History | null>(null);
   const [failed, setFailed] = useState(false);
 
   // The board keeps its own sessions up to date. Only when one enters or leaves it
-  // can what was read here be missing something.
+  // can what was read here be missing something. What was read without knowing who has each
+  // session open is read once more, as soon as that is known.
   const onBoard = sessions
     .map((session) => session.id)
     .sort()
     .join();
+  const [basis, setBasis] = useState({ onBoard, live });
+  if (basis.onBoard !== onBoard || (!basis.live && live)) setBasis({ onBoard, live });
   useEffect(() => {
     let current = true;
-    backend.history(project.path, Date.now()).then(
+    backend.history(project.path, Date.now(), basis.live).then(
       (next) => {
         if (!current) return;
         setHistory(next);
         setFailed(false);
+        onRead(next.sessions);
       },
       () => current && setFailed(true),
     );
     return () => {
       current = false;
     };
-  }, [project.path, onBoard]);
+  }, [project.path, basis]);
 
   const { running, before } = groupSessions(sessions, history?.sessions ?? [], now);
   const isEmpty = running.length + before.length === 0;
