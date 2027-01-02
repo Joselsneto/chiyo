@@ -102,6 +102,23 @@ its part, and its result goes to the next one.
 
 Chiyo keeps each factory, with its last 10 runs, in a file of its own, in its settings folder.
 
+**Factory**, on a project's card, opens its floor. Each machine is an agent, and the box is the work: it
+stops on the machine that has it.
+
+- An empty factory starts with one click on **Start with these three**: a Planner, a Builder and a
+  Reviewer that sends the work back or lets it out.
+- **+**, on a machine, adds the next agent. Drag it to another machine, or to **Results out**, to
+  connect them. Drag a machine to move it.
+- Click a machine to change its name, what it does, its model, and where its result goes, and for which
+  outcome. All of it, connecting and moving too, also works with the keyboard.
+- Write a task and click **Run**. A machine that needs you raises a sign, and a line above the floor
+  takes you to it: look at a result, choose where it goes, or try again. To have something changed
+  first, answer in its conversation.
+- At the end, **See the result** opens what left the factory, and Chiyo says which branch has the work.
+- **Talk to it alone**, on any agent, starts a conversation with its instructions, outside the run.
+
+During a run the floor shows the factory it started with. What you change then is for the next one.
+
 ## Running the factory
 
 The work is done by [pstack](https://github.com/cursor/plugins/tree/main/pstack), which is already
