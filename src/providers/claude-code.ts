@@ -208,6 +208,10 @@ export function findReply(
   return { id: raw.id, cwd: raw.cwd };
 }
 
+/** One that is open in a window belongs to it, and one with something at work is not idle. */
+export const isIdle = (id: string, state: SessionState, live: LiveSessions | null): boolean =>
+  state === "finished" && !!live?.background.has(id) && !live.openElsewhere.has(id);
+
 /** Whether the file has an action or a question without an answer since the last text in it. */
 function isAsking(lines: string[]): boolean {
   const entries = lines.flatMap((line) => toEntry(parseRecord(line) ?? {}));

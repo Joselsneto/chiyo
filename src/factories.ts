@@ -14,6 +14,7 @@ import {
   agentOf,
   canDecide,
   decide,
+  handedOver,
   newRun,
   notStarted,
   reopened,
@@ -50,6 +51,8 @@ export function keepFactories() {
   const moving = new Set<string>();
   /** Since when it is not known what the sessions of a run are doing. */
   const blindSince = new Map<string, number>();
+  /** The steps whose sessions were dealt with, by id. Each one is tried once, even if it fails. */
+  const released = new Set<string>();
 
   const keptOf = (path: string): Kept =>
     all[path] ?? { record: EMPTY_RECORD, error: null, isUnreadable: true };
@@ -143,6 +146,7 @@ export function keepFactories() {
    * when that is not known. An agent in the middle of its work could look finished then.
    */
   const move = async (path: string, sessions: Session[] | null, now: number) => {
+    if (sessions) releaseNext(path, sessions);
     const run = activeRun(keptOf(path).record);
     if (sessions || !run) {
       if (blindSince.delete(path) && keptOf(path).error === BLIND) show(path, { error: null });
@@ -170,6 +174,28 @@ export function keepFactories() {
     } finally {
       moving.delete(path);
     }
+  };
+
+  /** One at each refresh, which is soon enough. Also after the run ended, if Chiyo was closed. */
+  const releaseNext = (path: string, sessions: Session[]) => {
+    const [run] = keptOf(path).record.runs;
+    const step =
+      run &&
+      handedOver(run).find((one) => !released.has(one.id) && sessionOf(one, sessions)?.isIdle);
+    if (step) void release(path, step);
+  };
+
+  /** Gives back the memory of an agent that did its part. Its conversation can still go on. */
+  const release = async (path: string, step: Step) => {
+    released.add(step.id);
+    // The person may have answered it since the last refresh.
+    const sessions = await sessionsNow(path, step, Date.now());
+    const seen = sessions && (await look(step, sessions));
+    if (!seen?.session?.isIdle) return void released.delete(step.id);
+    // They talked with it after its result, so it is theirs.
+    if (seen.last && seen.last.text !== step.result) return;
+    // Nothing is lost if it fails: Claude Code ends what stays idle, only later.
+    await backend.stopSession(seen.session.id).catch(() => {});
   };
 
   /** The person may have answered the agent a moment ago. Only what they saw moves on. */

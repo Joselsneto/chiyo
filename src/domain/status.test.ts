@@ -224,4 +224,14 @@ describe("a factory's run on the board", () => {
     expect(board(sessions, run).items.map(({ id }) => id)).toEqual(["session-s2"]);
     expect(board(sessions, { ...run, stopped: true }).items).toEqual([]);
   });
+
+  it("stopping the session of a step, which writes to its file, is not news", () => {
+    const one = session({ id: "s1", state: "finished", isIdle: true });
+    const stopped = { ...one, isIdle: false, lastActivity: NOW };
+    const last = session({ id: "s2", state: "finished" });
+    const going = runOf(["done", "s1"], ["working", "s2"]);
+    for (const run of [going, { ...going, endedAt: NOW }]) {
+      expect(board([stopped, last], run).items).toEqual(board([one, last], run).items);
+    }
+  });
 });
