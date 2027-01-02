@@ -4,6 +4,7 @@ import type { Project, PullRequest, Session } from "./domain/types";
 /** Made-up data, to see and test the screen without real projects. */
 
 const MINUTE = 60_000;
+const DAY = 24 * 60;
 const OPENED_AT = Date.now();
 
 interface DemoProject {
@@ -15,6 +16,9 @@ interface DemoProject {
   ][];
   prs?: [number: number, title: string, minutesAgo: number, over?: Partial<PullRequest>][];
   notice?: string;
+  /** Only in the expanded card. */
+  past?: DemoProject["sessions"];
+  hasMore?: boolean;
 }
 
 const CODEX: Partial<Session> = {
@@ -32,7 +36,16 @@ const LAST_MESSAGE: Partial<Record<Session["state"], string>> = {
 const DEMO: Record<string, DemoProject> = {
   "plant-catalog": {
     prs: [[42, "feat(search): filter by light and watering", 18, { verification: "verified" }]],
-    sessions: [["working", "Fix photos that vanish when the screen rotates", 1]],
+    sessions: [
+      ["working", "Fix photos that vanish when the screen rotates", 1, { branch: "fix/rotation" }],
+      ["finished", "Filter plants by light and watering", 20, { branch: "feat/filters" }],
+    ],
+    past: [
+      ["finished", "Write the plant card", 3 * DAY, { branch: "feat/plant-card" }],
+      ["stalled", "Import the seed list", 9 * DAY, CODEX],
+      ["question", "Choose where to keep the photos", 16 * DAY],
+    ],
+    hasMore: true,
   },
   "lighthouse-puzzle": {
     sessions: [
@@ -64,6 +77,20 @@ let projects: Project[] = Object.keys(DEMO).map((name) => ({ name, path: `/examp
 
 const demoOf = (path: string): DemoProject => DEMO[path.split("/").at(-1) ?? ""] ?? {};
 
+function toSessions(path: string, sessions: DemoProject["sessions"] = []): Session[] {
+  return sessions.map(([state, title, minutesAgo, over], index) => ({
+    id: `${path}-${index}`,
+    provider: "Claude Code",
+    state,
+    title,
+    branch: null,
+    lastActivity: OPENED_AT - minutesAgo * MINUTE,
+    resumeCommand: `cd '${path}' && claude --resume example`,
+    reply: { id: `${index}`, cwd: path, lastMessage: LAST_MESSAGE[state] ?? null },
+    ...over,
+  }));
+}
+
 export const demoBackend: Backend = {
   listProjects: async () => projects,
   pickAndAddProject: async () => null,
@@ -72,18 +99,11 @@ export const demoBackend: Backend = {
     return projects;
   },
   liveSessions: async () => null,
-  sessions: async (path) =>
-    (demoOf(path).sessions ?? []).map(([state, title, minutesAgo, over], index) => ({
-      id: `${path}-${index}`,
-      provider: "Claude Code",
-      state,
-      title,
-      branch: null,
-      lastActivity: OPENED_AT - minutesAgo * MINUTE,
-      resumeCommand: `cd '${path}' && claude --resume example`,
-      reply: { id: `${index}`, cwd: path, lastMessage: LAST_MESSAGE[state] ?? null },
-      ...over,
-    })),
+  sessions: async (path) => toSessions(path, demoOf(path).sessions),
+  async history(path) {
+    const { past, hasMore = false } = demoOf(path);
+    return { sessions: toSessions(`${path}/past`, past), hasMore };
+  },
   newSessionProvider: "Claude Code",
   async startSession(path, prompt) {
     const demo = demoOf(path);

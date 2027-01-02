@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { backend, isDemo } from "./backend";
 import type { Item, Project, ProjectBoard, Reply, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
 import { PromptDialog, type Prompting } from "./PromptDialog";
+import { SessionHistory } from "./SessionHistory";
 import { useBoards } from "./useBoards";
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -163,10 +164,27 @@ function ProjectCard(props: {
   onRemove: () => void;
 }) {
   const { board, now, onNewSession, onRemove } = props;
-  const { project, status, items, lastActivity, githubNotice } = board;
+  const { project, status, lastActivity, githubNotice } = board;
+  const [expanded, setExpanded] = useState(false);
+  const historyId = useId();
+  // Expanded, the card lists every session below, so here they would show up twice.
+  const items = expanded
+    ? board.items.filter((item) => item.action.kind === "open")
+    : board.items;
   return (
     <li className="card" data-status={status}>
-      <h3 title={project.path}>{project.name}</h3>
+      <h3>
+        <button
+          type="button"
+          className="expand"
+          title={project.path}
+          aria-expanded={expanded}
+          aria-controls={expanded ? historyId : undefined}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {project.name}
+        </button>
+      </h3>
       <p className="status">{STATUS_LABEL[status]}</p>
       {items.length > 0 && (
         <ul className="items">
@@ -179,6 +197,7 @@ function ProjectCard(props: {
         </ul>
       )}
       {githubNotice && <p className="muted">{githubNotice}</p>}
+      {expanded && <SessionHistory id={historyId} board={board} now={now} />}
       <footer>
         <span>{lastActivity ? timeAgo(lastActivity, now) : "No recent activity"}</span>
         <button

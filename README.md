@@ -40,6 +40,11 @@ leaves behind. `scripts/verified.sh <PR> <commit>` adds both, and works in any r
 
 **Dismiss** takes a session you have already seen off the board until it has new activity.
 
+Click a project's card to expand it and see every session that is running or ran there, including
+dismissed ones. It goes back to the 50 most recent sessions of each agent, and says so when there
+are older ones. Sessions from a deleted worktree are included if it was in the project's
+`.claude/worktrees`, where Claude Code creates them.
+
 ## Starting and answering sessions
 
 **New session**, on a project's card, hands what you write to `claude --bg` in that project's

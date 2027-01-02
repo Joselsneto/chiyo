@@ -43,6 +43,13 @@ export interface Reply {
 /** Sessions the person has already seen: the session's id and its last activity at that moment. */
 export type Dismissed = Record<string, number>;
 
+/** Sessions of a project, going further back than what the board needs. */
+export interface History {
+  sessions: Session[];
+  /** There are others, too many to read. */
+  hasMore: boolean;
+}
+
 export type Checks = "green" | "red" | "running" | "none";
 
 /**
@@ -80,6 +87,8 @@ export interface ProjectBoard {
   project: Project;
   status: Status;
   items: Item[];
+  /** The ones read for the board, including those with nothing to show in `items`. */
+  sessions: Session[];
   lastActivity: number | null;
   /** Why the PRs could not be read, in plain language. */
   githubNotice: string | null;

@@ -9,7 +9,7 @@ mod sessions;
 mod shell;
 
 use projects::Project;
-use sessions::RawSession;
+use sessions::{Found, RawSession};
 use tauri::{AppHandle, Manager};
 
 fn config_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -36,6 +36,17 @@ fn remove_project(app: AppHandle, path: String) -> Result<Vec<Project>, String> 
 fn read_sessions(app: AppHandle, path: String) -> Result<Vec<RawSession>, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     Ok(sessions::read(&home, &path))
+}
+
+#[tauri::command(async)]
+fn read_history(app: AppHandle, path: String) -> Result<Found, String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    Ok(sessions::read_history(&home, &path))
+}
+
+#[tauri::command(async)]
+fn read_tail(file: std::path::PathBuf) -> Result<Vec<String>, String> {
+    sessions::tail(&file).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -79,6 +90,8 @@ pub fn run() {
             add_project,
             remove_project,
             read_sessions,
+            read_history,
+            read_tail,
             read_further,
             read_claude_agents,
             start_claude_session,

@@ -4,6 +4,9 @@
   `CLAUDE_CONFIG_DIR` variable changes the root.
 - `<folder>` is the project path with everything that is not a letter or digit replaced by `-`.
 - Each git worktree has its own folder. Unless all of them are read, parallel agents disappear.
+- Sessions outlive their worktree, but `git worktree list` forgets it. The ones Claude Code creates
+  are in `<project>/.claude/worktrees/`, so their folder name starts with the project's. Do not go by
+  the `cwd` in the lines: it changes in the middle of a session, and can start as the main copy.
 - Subagents write to `<session>/subagents/`. The main session can look finished while they are
   still working.
 - The format is undocumented and can change. An unknown line is ignored, never an error.

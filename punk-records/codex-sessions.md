@@ -23,5 +23,7 @@ Checked in 62 real files (versions 0.117 to 0.140) and, where noted, in the `ope
   starts at `## My request for Codex:`.
 - Child threads are files like any other, with `source: {"subagent": ...}` or `{"internal": ...}`
   instead of a name such as `"cli"`, `"vscode"` or `"exec"` (source: none in the files checked).
+- The desktop app puts worktrees in `~/.codex/worktrees/<hash>/<folder>`. Once one is deleted, its
+  path does not tell which project it was, as two can have the same folder name.
 - Archived sessions move to `archived_sessions/`. Files older than 7 days may be compressed to
   `.jsonl.zst` (source).
