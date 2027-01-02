@@ -247,7 +247,7 @@ function startReady(run: Run, now: number, tried?: string): Run {
   let isAsking = open.some(({ state, atCeiling }) => state === "failed" && atCeiling);
   const startOrAsk = (step: Step): Step => {
     if (step.state !== "ready" || isHeld(step)) return step;
-    if (step.id === tried || count < ceiling) {
+    if (step.id === tried || (count < ceiling && !isAsking)) {
       count++;
       return { ...step, state: "starting", cwd: inheritedFolder(run, step), startedAt: now };
     }

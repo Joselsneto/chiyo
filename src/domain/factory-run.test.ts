@@ -544,7 +544,7 @@ it("says why a session did not start, and can try again", () => {
 
 describe("the ceiling of the whole run", () => {
   /** Two lines side by side, in the order that the steps start. */
-  const drawing = Array.from({ length: 11 }, (_, n) => `A${n}>A${n + 1} B${n}>B${n + 1}`).join(" ");
+  const drawing = Array.from({ length: 11 }, (_, n) => `A${n}>A${n + 1} B${n}>B${n + 1}`).join(" ") + " C";
   const asking = (run: Run) => run.steps.filter(({ state }) => state === "failed");
   /** The last two that can start are at work. */
   const atCeiling = () => {
@@ -599,13 +599,22 @@ describe("the ceiling of the whole run", () => {
     expect(line.step("A2").error).toContain("already worked 40 times");
   });
 
-  it("does not hold an agent that the person has try again, nor free the others", () => {
+  it.each([
+    ["failed", 1],
+    ["already worked 3 times", null],
+  ])("does not hold one that %s and the person has try again, nor free the others", (_, startedAt) => {
     const line = atCeiling();
     line.ends("A9");
-    line.see("B9", {}, { text: "The API is overloaded" });
-    line.decide("B9", { kind: "retry" });
-    expect(line.working).toEqual(["B9"]);
     line.ends("B9");
+    line.change((run) => {
+      const [first, ...others] = run.steps;
+      const failed: Step = { ...first!, id: "failed", agentId: "C", state: "failed", startedAt };
+      // As many as before.
+      return { ...run, steps: [...(startedAt === null ? run.steps : others), failed] };
+    });
+    line.decide("C", { kind: "retry" });
+    expect(line.working).toEqual(["C"]);
+    line.ends("C");
     expect(line.working).toEqual([]);
     expect(line.step("B10").state).toBe("ready");
   });
