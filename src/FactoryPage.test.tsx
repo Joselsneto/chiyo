@@ -279,8 +279,15 @@ it("does not lose a change that could not be saved", async () => {
 
   await act(async () => root.unmount());
   await open(withLine());
+  expect(document.querySelector(".offer .error")!.textContent).toContain("The disk is full.");
   await click(machine("Builder"));
   expect(field<HTMLTextAreaElement>("What it does").value).toBe("Build it well.");
+
+  await act(async () => root.unmount());
+  save.mockImplementation(async (factory) => update({ ...record, factory }));
+  await open(withLine());
+  expect(document.querySelector(".offer .error")).toBeNull();
+  expect(record.factory.agents[1]!.instructions).toBe("Build it well.");
 });
 
 it("shows what another Chiyo changed after this one saved, and builds on it", async () => {

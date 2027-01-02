@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FactoryControl } from "./domain/factory-control";
 import type { Agent, Factory } from "./domain/factory";
 import { removeAgent } from "./factoryEdits";
@@ -36,6 +36,9 @@ export function useFactoryEditor(path: string, control: FactoryControl) {
     queue.current = saving.catch(() => {});
     return saving;
   };
+
+  // What could not be saved before leaving the page is tried again, and if it fails, said again.
+  useEffect(() => void save().catch(() => {}), []);
 
   const edit = (next: Factory) => {
     if (next === factory) return;
