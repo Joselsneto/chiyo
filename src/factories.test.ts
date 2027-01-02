@@ -3,7 +3,7 @@ import { backend } from "./backend";
 import { activeRun, EMPTY_RECORD, type Agent, type FactoryRecord } from "./domain/factory";
 import { drawn } from "./domain/factory-drawing";
 import { keepFactories } from "./factories";
-import type { Session, SessionState } from "./domain/types";
+import type { Message, Session, SessionState } from "./domain/types";
 
 const PATH = "/projects/game";
 const start = vi.spyOn(backend, "startSession");
@@ -11,6 +11,7 @@ const stop = vi.spyOn(backend, "stopSession");
 const save = vi.spyOn(backend, "saveFactory");
 const load = vi.spyOn(backend, "loadFactory");
 const conversation = vi.spyOn(backend, "conversation");
+const sessions = vi.spyOn(backend, "sessions");
 
 /** What is on the disk, by project. */
 let disk: Record<string, FactoryRecord>;
@@ -62,7 +63,7 @@ function pending<T>() {
 beforeEach(() => {
   disk = { [PATH]: withFactory("A>B") };
   log = [];
-  let sessions = 0;
+  let started = 0;
   load.mockReset().mockImplementation(async (path) => disk[path] ?? EMPTY_RECORD);
   save.mockReset().mockImplementation(async (path, record) => {
     if (record.version !== (disk[path]?.version ?? 0) + 1) return false;
@@ -72,9 +73,10 @@ beforeEach(() => {
   });
   start.mockReset().mockImplementation(async (_, prompt) => {
     log.push(`start ${prompt[0]}`);
-    return `s${++sessions}`;
+    return `s${++started}`;
   });
   stop.mockReset().mockResolvedValue();
+  sessions.mockReset().mockResolvedValue([]);
   conversation.mockReset().mockResolvedValue({
     messages: [{ id: "1", from: "agent", text: "Done", endsTurn: true }],
     start: 0,
@@ -234,6 +236,78 @@ it("retries only after the old session was stopped, and only once", async () => 
   expect(clicks.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
   await flush();
   expect(start).toHaveBeenCalledTimes(2);
+});
+
+/** A run waiting for approval, and what its session looks like when the person passes it on. */
+async function passing(now: Session | null, last: Partial<Message> = {}) {
+  disk[PATH] = withFactory("A>B", { A: { needsApproval: true } });
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1"));
+  log = [];
+  sessions.mockResolvedValue(now ? [now] : []);
+  conversation.mockResolvedValue({
+    messages: [{ id: "1", from: "agent", text: "Done", endsTurn: true, ...last }],
+    start: 0,
+    end: 1,
+  });
+  const pass = () =>
+    factory.control().decide(factory.control().record.runs[0]!.steps[0]!.id, {
+      kind: "pass",
+      outcome: null,
+    });
+  return { factory, pass };
+}
+
+it.each([
+  ["nothing was written since", session("s1")],
+  ["only metadata was written since", session("s1", "finished", 0)],
+  ["its session is gone", null],
+])("passes on what the person saw when %s", async (_, now) => {
+  const { pass } = await passing(now);
+  await pass();
+  await flush();
+  expect(log).toContain("start B");
+});
+
+it("does not pass on an agent that was answered and is at work", async () => {
+  const { factory, pass } = await passing(session("s1", "working", 0));
+  await expect(pass()).rejects.toBe("It went back to work. Pass it on when it ends.");
+  expect(statesIn(factory.control().record)).toEqual(["A working"]);
+});
+
+it("does not pass on an answer that did not reach the file yet", async () => {
+  const { factory, pass } = await passing(session("s1", "finished", 0), {
+    from: "person",
+    endsTurn: undefined,
+  });
+  await expect(pass()).rejects.toContain("went back to work");
+  expect(statesIn(factory.control().record)).toEqual(["A approval"]);
+});
+
+it("shows a new result to the person before it moves on", async () => {
+  const { factory, pass } = await passing(session("s1", "finished", 0), { text: "Better" });
+  await expect(pass()).rejects.toContain("new result");
+  expect(factory.control().record.runs[0]!.steps).toMatchObject([
+    { state: "approval", result: "Better" },
+  ]);
+  await pass();
+  await flush();
+  expect(start.mock.lastCall?.[1]).toContain("Better");
+});
+
+it("does not pass on what it cannot check", async () => {
+  const { factory, pass } = await passing(session("s1", "finished", 0));
+  const live = vi.spyOn(backend, "liveSessions").mockResolvedValueOnce(null);
+  await expect(pass()).rejects.toContain("Could not check");
+  live.mockRestore();
+  sessions.mockRejectedValueOnce("gone");
+  await expect(pass()).rejects.toContain("Could not check");
+  conversation.mockRejectedValueOnce("gone");
+  await expect(pass()).rejects.toContain("Could not check");
+  expect(log).toEqual([]);
+  expect(statesIn(factory.control().record)).toEqual(["A approval"]);
 });
 
 it("a file that cannot be read is said, left alone, and does not stop other projects", async () => {
