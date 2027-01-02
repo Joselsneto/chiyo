@@ -25,8 +25,8 @@ describe("GitHub checks", () => {
   });
 });
 
-it("converts the gh response", () => {
-  const [pr] = parsePullRequests(
+const parse = (over: object) =>
+  parsePullRequests(
     JSON.stringify([
       {
         number: 7,
@@ -35,9 +35,39 @@ it("converts the gh response", () => {
         isDraft: false,
         mergeable: "CONFLICTING",
         updatedAt: "2027-01-02T12:00:00Z",
+        labels: [],
         statusCheckRollup: null,
+        ...over,
       },
     ]),
-  );
-  expect(pr).toMatchObject({ number: 7, hasConflict: true, checks: "none" });
+  )[0];
+
+it("converts the gh response", () => {
+  expect(parse({})).toMatchObject({ number: 7, hasConflict: true, checks: "none" });
+});
+
+describe("verification", () => {
+  const labels = [{ name: "verified" }];
+  const ci = { __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" };
+  const status = { __typename: "StatusContext", context: "verified", state: "SUCCESS" };
+
+  it("is verified with the label and the status on the latest commit", () => {
+    expect(parse({ labels, statusCheckRollup: [ci, status] })?.verification).toBe("verified");
+  });
+
+  it("is not verified without the label, even with green CI", () => {
+    expect(parse({ statusCheckRollup: [ci] })?.verification).toBe("none");
+    expect(parse({ statusCheckRollup: [ci, status] })?.verification).toBe("none");
+  });
+
+  it("expires when a new commit leaves the status behind", () => {
+    expect(parse({ labels, statusCheckRollup: [ci] })?.verification).toBe("expired");
+    expect(parse({ labels })?.verification).toBe("expired");
+  });
+
+  it("does not count as CI", () => {
+    expect(parse({ labels, statusCheckRollup: [status] })?.checks).toBe("none");
+    const running = { status: "IN_PROGRESS" };
+    expect(parse({ labels, statusCheckRollup: [running, status] })?.checks).toBe("running");
+  });
 });

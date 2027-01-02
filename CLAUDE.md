@@ -37,7 +37,9 @@ A new worktree starts without dependencies: run `pnpm install` in it before anyt
 - Link the PR to its issue with `Closes #N` and fill in the description template.
 - Changed the screen? Put a screenshot in the PR.
 - Never merge. Stop when the PR is verified and CI is green.
-- If the code changes after verification, verify it again.
+- Whoever wrote the code cannot verify it: another agent, without the author's conversation, does.
+  If the PR passes, that agent runs `scripts/verified.sh <PR> <commit it checked>`.
+- If the code changes after verification, verify it again. The "verified" state holds for one commit.
 - A rule that a test, type or lint can enforce becomes a test, type or lint, not text here.
 
 ## Memory

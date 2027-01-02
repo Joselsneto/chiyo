@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { backend, isDemo } from "./backend";
 import type { Item, Project, ProjectBoard, Reply, Session, Status } from "./domain/types";
+import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
 import { PromptDialog, type Prompting } from "./PromptDialog";
 import { useBoards } from "./useBoards";
@@ -30,13 +31,7 @@ export function App() {
     setSent(false);
     setPrompting(next);
   };
-  const waiting = boards
-    .flatMap((board) =>
-      board.items
-        .filter((item) => item.status === "waiting")
-        .map((item) => ({ project: board.project.name, path: board.project.path, item })),
-    )
-    .sort((a, b) => a.item.since - b.item.since);
+  const waiting = waitingItems(boards);
 
   return (
     <main>
@@ -90,10 +85,10 @@ export function App() {
             </h2>
             {waiting.length > 0 && (
               <ul className="waiting">
-                {waiting.map(({ project, path, item }) => (
-                  <li key={`${path}-${item.id}`}>
+                {waiting.map(({ project, item }) => (
+                  <li key={`${project.path}-${item.id}`}>
                     <div>
-                      <span className="project-name">{project}</span>
+                      <span className="project-name">{project.name}</span>
                       <strong>{item.title}</strong>
                       <span className="reason">
                         {item.reason}, {timeAgo(item.since, now)}

@@ -1,4 +1,13 @@
-import type { Dismissed, Item, Project, ProjectBoard, PullRequest, Session, Status } from "./types";
+import type {
+  Dismissed,
+  Item,
+  Project,
+  ProjectBoard,
+  PullRequest,
+  Session,
+  Status,
+  Verification,
+} from "./types";
 
 /** A session with no news for longer than this no longer counts as pending. */
 export const SESSION_RELEVANT_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +48,18 @@ export function sortBoards(boards: ProjectBoard[]): ProjectBoard[] {
   );
 }
 
+/** What the person has to act on, in all projects: verified PRs first, then the longest wait. */
+export function waitingItems(boards: ProjectBoard[]): { project: Project; item: Item }[] {
+  return boards
+    .flatMap(({ project, items }) => items.map((item) => ({ project, item })))
+    .filter(({ item }) => item.status === "waiting")
+    .sort(
+      (a, b) =>
+        Number(b.item.verified ?? false) - Number(a.item.verified ?? false) ||
+        a.item.since - b.item.since,
+    );
+}
+
 function pullRequestItem(pr: PullRequest): Item[] {
   if (pr.isDraft) return [];
   const verdict = pullRequestVerdict(pr);
@@ -53,7 +74,7 @@ function pullRequestItem(pr: PullRequest): Item[] {
   ];
 }
 
-function pullRequestVerdict(pr: PullRequest): Pick<Item, "status" | "reason"> {
+function pullRequestVerdict(pr: PullRequest): Pick<Item, "status" | "reason" | "verified"> {
   if (pr.hasConflict) return { status: "problem", reason: "PR has a conflict" };
   switch (pr.checks) {
     case "red":
@@ -61,9 +82,20 @@ function pullRequestVerdict(pr: PullRequest): Pick<Item, "status" | "reason"> {
     case "running":
       return { status: "working", reason: "CI running" };
     case "green":
-      return { status: "waiting", reason: "CI green, needs your review" };
+      return { status: "waiting", ...review("CI green", pr.verification) };
     case "none":
-      return { status: "waiting", reason: "PR without CI, needs your review" };
+      return { status: "waiting", ...review("PR without CI", pr.verification) };
+  }
+}
+
+function review(ci: string, verification: Verification): Pick<Item, "reason" | "verified"> {
+  switch (verification) {
+    case "verified":
+      return { reason: `Verified, ${ci}, needs your review`, verified: true };
+    case "expired":
+      return { reason: `${ci}, but its latest commit was not verified` };
+    case "none":
+      return { reason: `${ci}, needs your review` };
   }
 }
 
