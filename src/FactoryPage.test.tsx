@@ -334,6 +334,25 @@ it("shows the new result, and why nothing moved on, when it changed under the cl
   expect(document.activeElement).toBe(document.querySelector(".panel"));
 });
 
+it("no longer says that an agent went back to work once it ends", async () => {
+  await open(running({ agentId: "Planner", state: "approval", result: "The plan" }));
+  const [last] = record.runs;
+  const become = (change: Partial<Step>) =>
+    update({ ...record, runs: [{ ...last!, steps: [{ ...last!.steps[0]!, ...change }] }] });
+  decide.mockImplementation(async () => {
+    become({ state: "working" });
+    throw "It went back to work. Pass it on when it ends.";
+  });
+  await click(button("Look at the result"));
+  await click(button("Pass it on to Builder"));
+  const refusal = () => document.querySelector(".panel [role=alert]")?.textContent;
+  expect(refusal()).toContain("It went back to work");
+
+  await act(async () => become({ state: "approval", result: "Another plan" }));
+  expect(button("Pass it on to Builder")).toBeDefined();
+  expect(refusal()).toBeUndefined();
+});
+
 it("chooses an outcome when the agent did not say one", async () => {
   await open(running({ agentId: "Reviewer", state: "choice", result: "Hard to say" }));
   await click(machine("Reviewer"));

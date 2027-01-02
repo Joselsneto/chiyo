@@ -22,5 +22,5 @@ export function useAction() {
     }
   };
 
-  return { busy, error, act };
+  return { busy, error, act, clear: () => setError(null) };
 }

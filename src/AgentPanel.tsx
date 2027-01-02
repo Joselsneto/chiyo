@@ -127,7 +127,9 @@ function StepNow(props: {
   const { step, run, session, onOpen, onDecide } = props;
   const { factory, steps } = run;
   const { agentId, state, result, outcome, error } = step;
-  const { busy, error: refused, act } = useAction();
+  const { busy, error: refused, act, clear } = useAction();
+  // Why a decision was refused while it worked is no longer true once it ends.
+  useEffect(() => (state === "working" ? clear : undefined), [state]);
   const outcomes = outcomesOf(factory, agentId);
   const isOver = run.endedAt !== null;
   const isAlone = steps.every((one) => one === step || one.state === "done");
