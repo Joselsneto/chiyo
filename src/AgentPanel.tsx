@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChoiceFields } from "./ChoiceFields";
 import {
   isSameOutcome,
@@ -13,10 +13,18 @@ import {
   type Step,
 } from "./domain/factory";
 import type { Session } from "./domain/types";
-import { addBelt, changeAgent, changeBelt, placeAgent, removeBelt } from "./factoryEdits";
+import {
+  addBelt,
+  changeAgent,
+  changeBelt,
+  makeReady,
+  placeAgent,
+  removeBelt,
+} from "./factoryEdits";
 import { Markdown } from "./Markdown";
 import { lastStepOf, type MachineState } from "./machineState";
 import { PromptForm, usePrompt } from "./PromptForm";
+import { READY_AGENTS } from "./readyAgents";
 import { useAction } from "./useAction";
 
 /** Everything about one agent: what it is doing, what it does, and a way to talk to it alone. */
@@ -206,6 +214,8 @@ function receiversOf({ agents, belts }: Factory, from: string, outcome: string |
   return new Intl.ListFormat("en").format(names);
 }
 
+const BLANK = "";
+
 const PLACES = [
   ["Left", -1, 0],
   ["Right", 1, 0],
@@ -222,12 +232,33 @@ function Settings(props: {
   const { agent, factory, onEdit, onRemove } = props;
   const { id, name, instructions, chosen, needsApproval, x, y } = agent;
   const change = (part: Partial<Agent>) => onEdit(changeAgent(factory, id, part));
+  const [wasBlank] = useState(!instructions);
+  const ready = READY_AGENTS.find((one) => one.instructions === instructions);
   return (
     <section className="settings">
       <label>
         Name
         <input value={name} onChange={(event) => change({ name: event.target.value })} />
       </label>
+      {wasBlank && (
+        <label>
+          Start from
+          <select
+            value={ready?.name ?? BLANK}
+            // It would take the place of what the person wrote.
+            disabled={!ready && instructions !== ""}
+            onChange={({ target }) => {
+              const next = READY_AGENTS.find((one) => one.name === target.value);
+              onEdit(next ? makeReady(factory, id, next) : changeAgent(factory, id, { instructions: "" }));
+            }}
+          >
+            <option value={BLANK}>Blank</option>
+            {READY_AGENTS.map((one) => (
+              <option key={one.name}>{one.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         What it does
         <textarea

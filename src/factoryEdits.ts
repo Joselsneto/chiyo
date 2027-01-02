@@ -1,46 +1,34 @@
 import type { Agent, Belt, Factory } from "./domain/factory";
 import type { Point } from "./floorPlan";
+import { READY_AGENTS, type ReadyAgent, type ReadyLine } from "./readyAgents";
 
 /** What the person can change in a factory. Each one returns it as it should be. */
-
-const PLANNER = `Turn the task into a short plan that someone else can follow. Do not change any file.
-First read the project's own instructions and the parts the task touches.
-Answer with:
-- What will be different when it is done.
-- Where to change what, step by step.
-- How to check that it works.
-- What to leave alone.
-Choose the smallest change that does the task. If something is unclear, take the simplest reading and say which one.`;
-
-const BUILDER = `Do the task, following the plan if there is one. If you got a review, fix every point in it and nothing else.
-Follow the project's own instructions and match the style of what is already there.
-Before you finish, check your work the way the plan or the project says. If something still fails, say so plainly.
-Answer with what you changed, how you checked it and what you saw, and anything left undone.`;
-
-const REVIEWER = `Check the work against the task. Do not change any file.
-Look at everything that changed and repeat the checks yourself, instead of trusting what you were told.
-Ask for changes only for a real problem: the task is not done, something broke, or a check fails. Taste is not a reason.
-For each problem, say where it is, what is wrong and how you know.
-Choose approved when no real problem is left, otherwise choose changes.`;
 
 function newAgent(name: string, { x, y }: Point, instructions = ""): Agent {
   return { id: crypto.randomUUID(), name, instructions, chosen: {}, needsApproval: false, x, y };
 }
 
-/** A small line that already works, to start from. */
-export function firstLine(): Factory {
-  const planner = newAgent("Planner", { x: 0, y: 0 }, PLANNER);
-  const builder = newAgent("Builder", { x: 1, y: 0 }, BUILDER);
-  const reviewer = newAgent("Reviewer", { x: 2, y: 0 }, REVIEWER);
+export function startLine({ agents: places, belts }: ReadyLine): Factory {
+  const agents = places.map(([name, x, y]) =>
+    newAgent(name, { x, y }, READY_AGENTS.find((ready) => ready.name === name)?.instructions),
+  );
+  const idOf = (name: string | null) => agents.find((agent) => agent.name === name)?.id ?? null;
   return {
-    agents: [planner, builder, reviewer],
-    belts: [
-      { from: planner.id, to: builder.id, when: null },
-      { from: builder.id, to: reviewer.id, when: null },
-      { from: reviewer.id, to: builder.id, when: "changes" },
-      { from: reviewer.id, to: null, when: "approved" },
-    ],
+    agents,
+    belts: belts.map(([from, to, when = null]) => ({ from: idOf(from)!, to: idOf(to), when })),
   };
+}
+
+/** The agent becomes like a ready one. A name that the person gave it stays. */
+export function makeReady(factory: Factory, id: string, { name, instructions }: ReadyAgent): Factory {
+  const others = factory.agents.filter((agent) => agent.id !== id);
+  const current = factory.agents.find((agent) => agent.id === id)?.name.trim() ?? "";
+  const given = ["", "Agent", ...READY_AGENTS.map((ready) => ready.name)];
+  if (!given.includes(current.replace(/ \d+$/, ""))) return changeAgent(factory, id, { instructions });
+  const names = new Set(others.map((agent) => agent.name));
+  let free = name;
+  for (let number = 2; names.has(free); number++) free = `${name} ${number}`;
+  return changeAgent(factory, id, { name: free, instructions });
 }
 
 /** After another agent, it gets that one's result. Without one, it is not connected to anything. */

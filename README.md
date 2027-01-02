@@ -105,10 +105,11 @@ Chiyo keeps each factory, with its last 10 runs, in a file of its own, in its se
 **Factory**, on a project's card, opens its floor. Each machine is an agent, and the box is the work: it
 stops on the machine that has it.
 
-- An empty factory starts with one click on **Start with these three**: a Planner, a Builder and a
-  Reviewer that sends the work back or lets it out.
-- **+**, on a machine, adds the next agent. Drag it to another machine, or to **Results out**, to
-  connect them. Drag a machine to move it.
+- An empty factory starts with one click on a ready line: **Build and review**, **Fix a bug**, or **Review
+  from three sides**, which changes nothing. All of it can be changed.
+- **+**, on a machine, adds the next agent. It is blank, or **Start from** makes it one of the ready
+  ones, such as a Test writer. Drag **+** to another machine, or to **Results out**, to connect them.
+  Drag a machine to move it.
 - Click a machine to change its name, what it does, its model, and where its result goes, and for which
   outcome. All of it, connecting and moving too, also works with the keyboard.
 - Write a task and click **Run**. A machine that needs you raises a sign, and a line above the floor
