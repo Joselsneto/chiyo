@@ -129,6 +129,11 @@ fn read_pull_requests(path: String) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
+fn read_changes(path: String, base: String, commit: String) -> Result<String, String> {
+    pull_requests::changes(&path, &base, &commit)
+}
+
+#[tauri::command(async)]
 fn merge_pull_request(path: String, number: u32, commit: String) -> Result<(), String> {
     pull_requests::merge(&path, number, &commit)
 }
@@ -175,6 +180,7 @@ pub fn run() {
             stop_claude_session,
             resume_claude_session,
             read_pull_requests,
+            read_changes,
             merge_pull_request,
             show_waiting_count
         ])

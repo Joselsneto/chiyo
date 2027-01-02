@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { backend, isDemo } from "./backend";
+import { ChangesDialog } from "./ChangesDialog";
 import { CopyCommand } from "./CopyCommand";
 import { dailyNews } from "./domain/daily";
 import type { Item, Project, ProjectBoard, PullRequest, Session, Status } from "./domain/types";
@@ -70,6 +71,7 @@ export function App() {
     (boards.flatMap((board) => board.sessions).find(({ id }) => id === opened.id) ?? opened);
   const updateOpened = (read: Session[]) =>
     setOpened((current) => read.find(({ id }) => id === current?.id) ?? current);
+  const [changes, setChanges] = useState<{ project: Project; pr: PullRequest } | null>(null);
   const waiting = waitingItems(boards);
 
   const waitingCount = waiting.length;
@@ -147,6 +149,14 @@ export function App() {
         />
       )}
 
+      {changes && (
+        <ChangesDialog
+          {...changes}
+          latest={findPullRequest(boards, changes.project, changes.pr)}
+          onClose={() => setChanges(null)}
+        />
+      )}
+
       {factoryBoard && factoryAt && (
         <FactoryPage
           key={factoryAt.path}
@@ -190,6 +200,7 @@ export function App() {
                       item={item}
                       onDismiss={dismissSession}
                       onMerge={(pr) => merge(project, pr)}
+                      onSeeChanges={(pr) => setChanges({ project, pr })}
                       onOpen={setOpened}
                       onOpenFactory={(stepId) => openFactory(project.path, stepId)}
                     />
@@ -240,6 +251,19 @@ function usePlaceOnBoard(factoryPath: string | undefined): () => void {
     last.current = factoryPath;
   }, [factoryPath]);
   return () => void (top.current = window.scrollY);
+}
+
+/** As the board has it now. Null if it is not there anymore. */
+function findPullRequest(
+  boards: ProjectBoard[],
+  { path }: Project,
+  { number }: PullRequest,
+): PullRequest | null {
+  const items = boards.find(({ project }) => project.path === path)?.items ?? [];
+  for (const { action } of items) {
+    if (action.kind === "open" && action.pr.number === number) return action.pr;
+  }
+  return null;
 }
 
 function newSessionIn({ name, path }: Project): Prompting {
@@ -378,14 +402,22 @@ function ItemAction(props: {
   item: Item;
   onDismiss: (session: Session) => void;
   onMerge: (pr: PullRequest) => Promise<void>;
+  onSeeChanges: (pr: PullRequest) => void;
   onOpen: (session: Session) => void;
   onOpenFactory: (stepId: string) => void;
 }) {
-  const { onDismiss, onMerge, onOpen, onOpenFactory } = props;
+  const { onDismiss, onMerge, onSeeChanges, onOpen, onOpenFactory } = props;
   const { action, title } = props.item;
   if (action.kind === "open") {
     return (
       <>
+        <button
+          type="button"
+          aria-label={`Changes of #${action.pr.number}`}
+          onClick={() => onSeeChanges(action.pr)}
+        >
+          Changes
+        </button>
         <button type="button" onClick={() => void backend.openUrl(action.pr.url)}>
           Open PR
         </button>

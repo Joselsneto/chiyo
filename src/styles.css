@@ -447,6 +447,10 @@ dialog.session[open] {
   gap: 16px;
 }
 
+.heading .actions {
+  flex-shrink: 0;
+}
+
 .conversation {
   display: flex;
   flex: 1;
@@ -609,6 +613,128 @@ dialog.session[open] {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.blocked .error {
+  margin: 0;
+}
+
+.incomplete {
+  color: var(--waiting);
+}
+
+.changes {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  user-select: text;
+}
+
+.changes:focus-visible,
+.changes summary:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: -2px;
+}
+
+.changes details {
+  border-bottom: 1px solid var(--line);
+}
+
+.changes summary {
+  display: flex;
+  gap: 8px;
+  /* On the right, the scroll bar covers it. */
+  padding: 9px 14px 9px 4px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.changes summary::-webkit-details-marker {
+  display: none;
+}
+
+.changes summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 6px 4px 0 2px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.changes [open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.changes .path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.changes .muted {
+  padding: 2px 4px 12px;
+}
+
+.changes summary .muted {
+  padding: 0;
+}
+
+.count[data-kind="added"] {
+  color: var(--working);
+}
+
+.count[data-kind="removed"] {
+  color: var(--problem);
+}
+
+.lines {
+  margin-bottom: 12px;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  tab-size: 4;
+  background: var(--bg);
+}
+
+.lines > div {
+  display: grid;
+  grid-template-columns: 5ch 1ch minmax(0, 1fr);
+  gap: 1ch;
+  padding-right: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lines [data-kind="added"] {
+  background: light-dark(#e0f3ec, #1b3530);
+}
+
+.lines [data-kind="removed"] {
+  background: light-dark(#fbe7e4, #40231f);
+}
+
+.lines :is([data-kind="gap"], [data-kind="ending"]) {
+  color: var(--muted);
+}
+
+.lines [data-kind="gap"] {
+  padding-block: 6px;
+}
+
+.number {
+  color: var(--muted);
+  text-align: right;
+}
+
+/* So that what is copied is only the code. */
+.number,
+.sign {
+  user-select: none;
 }
 
 form > label {

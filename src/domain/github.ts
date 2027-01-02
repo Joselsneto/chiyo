@@ -8,7 +8,9 @@ interface RawPullRequest {
   isDraft: boolean;
   mergeable: string;
   updatedAt: string;
+  baseRefOid: string;
   headRefOid: string;
+  changedFiles: number;
   labels: { name: string }[];
   /** Only has the checks of the PR's latest commit. */
   statusCheckRollup: RawCheck[] | null;
@@ -38,6 +40,8 @@ export function parsePullRequests(json: string): PullRequest[] {
     checks: summarizeChecks(pr.statusCheckRollup ?? []),
     verification: verificationOf(pr),
     commit: pr.headRefOid,
+    base: pr.baseRefOid,
+    changedFiles: pr.changedFiles,
     updatedAt: Date.parse(pr.updatedAt),
   }));
 }
