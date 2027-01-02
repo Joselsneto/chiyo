@@ -14,6 +14,7 @@ const load = vi.spyOn(backend, "loadFactory");
 const conversation = vi.spyOn(backend, "conversation");
 const sessions = vi.spyOn(backend, "sessions");
 const reply = vi.spyOn(backend, "reply");
+const tokens = vi.spyOn(backend, "tokens");
 
 /** What is on the disk, by project. */
 let disk: Record<string, FactoryRecord>;
@@ -80,6 +81,7 @@ beforeEach(() => {
   stop.mockReset().mockResolvedValue();
   sessions.mockReset().mockResolvedValue([]);
   reply.mockReset().mockResolvedValue();
+  tokens.mockReset().mockResolvedValue(null);
   conversation.mockReset().mockResolvedValue({
     messages: [{ id: "1", from: "agent", text: "Done", endsTurn: true }],
     start: 0,
@@ -452,4 +454,38 @@ it("stopping a paused run ends the agent that waits for the limit", async () => 
   await after(2000);
   await factory.control().stop();
   expect(stop).toHaveBeenCalledExactlyOnceWith("s1-whole");
+});
+
+it("reads what a step spent once, when it takes its result", async () => {
+  tokens.mockResolvedValueOnce(84_000);
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1", "working"));
+  expect(tokens).not.toHaveBeenCalled();
+  await factory.see(session("s1"));
+  await flush();
+  await factory.see(session("s1"), session("s2", "working"));
+  expect(tokens).toHaveBeenCalledExactlyOnceWith(session("s1").transcript);
+  expect(disk[PATH]!.runs[0]!.steps).toMatchObject([{ tokens: 84_000 }, { state: "working" }]);
+});
+
+it("the run goes on without what a step spent when it cannot be read", async () => {
+  tokens.mockRejectedValueOnce("The file is broken");
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  await factory.see(session("s1"));
+  await flush();
+  expect(statesIn(disk[PATH]!)).toEqual(["A done", "B working"]);
+  expect(disk[PATH]!.runs[0]!.steps[0]!.tokens).toBeUndefined();
+});
+
+it("does not read what a step spent while there is no result", async () => {
+  const factory = await open();
+  await factory.control().run("Task");
+  await flush();
+  conversation.mockResolvedValue({ messages: [], start: 0, end: 0 });
+  await factory.see(session("s1"));
+  expect(tokens).not.toHaveBeenCalled();
 });

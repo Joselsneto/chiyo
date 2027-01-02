@@ -22,6 +22,11 @@ import type { Message, Session } from "./types";
 
 /** More than this by itself, and the run asks the person. Otherwise a loop could go on all night. */
 export const MAX_TIMES = 3;
+/**
+ * More than this in the whole run, and it asks too. The ready lines take up to 7. A line of 10 agents
+ * takes 17 when a review sends most of it back once, and a second time is worth a look.
+ */
+export const MAX_STEPS = 20;
 /** A session's file takes a moment to appear. */
 const MISSING_MS = 60_000;
 /** The last words of a session take a moment to reach its file. */
@@ -65,6 +70,8 @@ export interface Seen {
   session: Session | null;
   /** The last thing in its conversation. */
   last: Message | null;
+  /** What its session spent. Absent if that is not known. */
+  tokens?: number;
 }
 
 /** Moves the run on, by what its sessions did since the last time. */
@@ -98,8 +105,11 @@ export function decide(run: Run, stepId: string, decision: Decision, now: number
   if (run.endedAt !== null || !step || !canDecide(step)) {
     throw "This agent is no longer waiting for you.";
   }
+  // Whatever was decided about the one that asks, the others go on too.
+  if (step.atCeiling) run = { ...run, ceiling: startedIn(run) + MAX_STEPS };
   if (decision.kind === "retry") {
-    const again = { ...newStep(run, step.agentId, step.from), id: step.id };
+    const earlierTokens = step.startedAt === null ? step.earlierTokens : (step.tokens ?? null);
+    const again = { ...newStep(run, step.agentId, step.from), id: step.id, earlierTokens };
     return startReady(put(run, again), now, step.id);
   }
   if (step.state === "failed" || step.state === "paused") {
@@ -140,7 +150,7 @@ export const canDecide = ({ state }: Step) =>
   state === "approval" || state === "choice" || state === "failed" || state === "paused";
 
 /** Takes note of what a step's session did. The person may also have answered it there. */
-function observe(run: Run, { stepId, session, last }: Seen, now: number): Run {
+function observe(run: Run, { stepId, session, last, tokens }: Seen, now: number): Run {
   const step = run.steps.find(({ id }) => id === stepId);
   const isOver = !step || (step.state !== "working" && !canDecide(step));
   // It may have moved on, or started again in another session, since it was seen.
@@ -152,7 +162,7 @@ function observe(run: Run, { stepId, session, last }: Seen, now: number): Run {
   }
 
   const { id: sessionId, cwd, branch, lastActivity: endedAt } = session;
-  const found: Step = { ...step, sessionId, cwd, branch };
+  const found: Step = { ...step, sessionId, cwd, branch, tokens: undefined };
   if (session.state === "stalled") {
     return put(run, { ...found, state: "failed", error: "It went quiet before finishing.", endedAt });
   }
@@ -178,6 +188,9 @@ function observe(run: Run, { stepId, session, last }: Seen, now: number): Run {
   const outcomes = outcomesOf(run.factory, step.agentId);
   const outcome = readOutcome(last.text, outcomes);
   const ended: Step = { ...found, result: last.text, outcome, error: null, endedAt };
+  if (tokens !== undefined && step.earlierTokens !== null) {
+    ended.tokens = tokens + (step.earlierTokens ?? 0);
+  }
   if (agentOf(run, step).needsApproval) return put(run, { ...ended, state: "approval" });
   if (outcomes.length > 0 && outcome === null) return put(run, { ...ended, state: "choice" });
   return deliver(run, ended, now);
@@ -214,7 +227,8 @@ function deliver(run: Run, step: Step, now: number): Run {
 
 /**
  * Starts every agent that nothing else can still deliver to. Ends the run if nothing is left.
- * While a usage limit holds the run, only the one the person wants to try starts.
+ * While a usage limit holds the run, only the one the person wants to try starts. At the ceiling
+ * too, and the first of the others asks for all of them.
  */
 function startReady(run: Run, now: number, tried?: string): Run {
   const open = run.steps.filter(({ state }) => state !== "done");
@@ -228,15 +242,25 @@ function startReady(run: Run, now: number, tried?: string): Run {
   const isHeld = (step: Step) =>
     (isPaused && step.id !== tried) ||
     open.some((other) => other !== step && reaches(forward, other.agentId, step.agentId));
-  return {
-    ...run,
-    steps: run.steps.map((step) =>
-      step.state === "ready" && !isHeld(step)
-        ? { ...step, state: "starting", cwd: inheritedFolder(run, step), startedAt: now }
-        : step,
-    ),
+  const { ceiling = MAX_STEPS } = run;
+  let count = startedIn(run);
+  let isAsking = open.some(({ state, atCeiling }) => state === "failed" && atCeiling);
+  const startOrAsk = (step: Step): Step => {
+    if (step.state !== "ready" || isHeld(step)) return step;
+    if (step.id === tried || count < ceiling) {
+      count++;
+      return { ...step, state: "starting", cwd: inheritedFolder(run, step), startedAt: now };
+    }
+    if (isAsking) return step;
+    isAsking = true;
+    const error = `The agents already worked ${count} times in this run, so nothing else starts. If you go on, they can work ${MAX_STEPS} more times.`;
+    return { ...step, state: "failed", atCeiling: true, error, endedAt: now };
   };
+  return { ...run, steps: run.steps.map(startOrAsk) };
 }
+
+/** One that goes on after a usage limit is the same step, and counts once. */
+const startedIn = ({ steps }: Run) => steps.filter(({ startedAt }) => startedAt !== null).length;
 
 /**
  * The folder where the work so far is, to go on in it. Null, for the project's own folder, if the

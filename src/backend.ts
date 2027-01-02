@@ -26,6 +26,7 @@ import {
   parseLiveSessions,
   readConversation,
   readSession,
+  readTokens,
   sendReply,
   START_CHOICES,
   startedId,
@@ -53,6 +54,8 @@ export interface Backend {
   history(path: string, now: number, live: LiveSessions | null): Promise<History>;
   /** Only for a session the person has open. */
   conversation(transcript: Transcript, range: Range): Promise<Stretch>;
+  /** What a session spent so far. Null if its provider does not say. */
+  tokens(transcript: Transcript): Promise<number | null>;
   /** Who runs the sessions started from Chiyo. */
   newSessionProvider: string;
   newSessionChoices: Choice[];
@@ -135,6 +138,8 @@ const nativeBackend: Backend = {
     readConversation(transcript, range, (file, { after, before }) =>
       invoke("read_page", { file, after, before }),
     ),
+  tokens: (transcript) =>
+    readTokens(transcript, (file, picked) => invoke("read_fields", { file, ...picked })),
   newSessionProvider: "Claude Code",
   newSessionChoices: START_CHOICES,
   loadChosen: () => parseChosen(localStorage.getItem(CHOSEN_KEY)),

@@ -13,6 +13,9 @@
 - **A usage limit is the only failure that Chiyo gets over by itself:** it says when it ends, and the
   run was already started by the person. Chiyo continues the same session instead of starting
   another: nothing is done twice, and what was done before the limit is not lost.
+- **What a step spent is read once, from the whole file, when its result is taken:** adding it up at each
+  refresh would miss what was written while Chiyo was closed or reading less often. If any part is
+  missing nothing is shown, because a smaller number looks right.
 - **Nobody waits for a belt that closes a loop:** if loops counted, two builders whose reviewer sends
   work back to both would wait for each other and work one after the other.
 - **All work becomes a PR, and the merge is the owner's:** the PR is the screen's unit of work.

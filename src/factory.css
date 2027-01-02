@@ -940,6 +940,10 @@ summary {
   white-space: nowrap;
 }
 
+.spent {
+  margin-top: 12px;
+}
+
 .earlier {
   margin-top: 16px;
   padding-top: 14px;

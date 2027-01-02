@@ -2,7 +2,7 @@ import { join } from "../domain/conversation";
 import type { Range, Session, Stretch, Transcript } from "../domain/types";
 import * as claudeCode from "./claude-code";
 import * as codex from "./codex";
-import type { LiveSessions, RawSession } from "./shared";
+import type { LiveSessions, Picked, RawSession } from "./shared";
 
 export { checkChosen, parseChosen, parseLiveSessions, sendReply, START_CHOICES } from "./claude-code";
 export type { LiveSessions, RawSession };
@@ -67,6 +67,18 @@ export function parseSession(
   } catch {
     return null;
   }
+}
+
+/**
+ * What a session and its subagents spent, or null if that is not known. It goes through the whole
+ * files, so it is only for a session that just ended its part in a run.
+ */
+export async function readTokens(
+  { format, file }: Transcript,
+  readFields: (file: string, picked: Picked) => Promise<unknown[][]>,
+): Promise<number | null> {
+  if (format !== "claude-code") return null;
+  return claudeCode.countTokens(await readFields(file, claudeCode.TOKENS));
 }
 
 /** Complete lines of a file, and where they are in it. */

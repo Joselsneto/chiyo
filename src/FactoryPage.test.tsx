@@ -524,3 +524,24 @@ it("says until when a usage limit holds the run, and still lets the person decid
   await click(button("Try again"));
   expect(decide).toHaveBeenCalledWith("s1", { kind: "retry" });
 });
+
+it("shows what each step and the run spent, and when that is not all of it", async () => {
+  const done = { state: "done", result: "Done", startedAt: 1, endedAt: 2 } as const;
+  const steps = [
+    { ...done, agentId: "Planner", tokens: 84_000 },
+    { ...done, agentId: "Builder", tokens: 120_500 },
+  ];
+  const ended = (...all: Parameters<typeof running>): FactoryRecord => {
+    const before = running(...all);
+    return { ...before, runs: before.runs.map((one) => ({ ...one, endedAt: 3 })) };
+  };
+  await open(ended(...steps));
+  const log = () => document.querySelector(".beside section")!.textContent;
+  expect(log()).toContain("84k tokens");
+  expect(log()).toContain("204k tokens in all");
+  expect(log()).not.toContain("At least");
+  await act(async () => update(ended(...steps, { ...done, agentId: "Reviewer" })));
+  expect(log()).toContain("At least 204k tokens in all");
+  await act(async () => update(ended({ ...done, agentId: "Planner" })));
+  expect(log()).not.toContain("tokens");
+});

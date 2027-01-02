@@ -10,6 +10,7 @@ import {
   type LiveSessions,
   type LiveStates,
   type ParsedSession,
+  type Picked,
   type RawSession,
   type Said,
 } from "./shared";
@@ -276,6 +277,59 @@ function answers(result: unknown): Said[] {
   if (!isRecord(result) || !isRecord(result.answers)) return [];
   const text = Object.values(result.answers).join("\n");
   return text ? [{ from: "person", text }] : [];
+}
+
+const COUNTED = ["input_tokens", "cache_creation_input_tokens", "output_tokens"];
+const callFields = (id: string, call: string) => [
+  id,
+  `${call}/stop_reason`,
+  ...COUNTED.map((name) => `${call}/usage/${name}`),
+];
+
+/** Where the tokens are, for `countTokens`. */
+export const TOKENS: Picked = {
+  marks: ['"usage":', '"sent":', '"compact_boundary"'],
+  fields: [
+    "/subtype",
+    "/attachment/sent/model",
+    ...callFields("/message/id", "/message"),
+    // The summary of a conversation that got too long is a call of its own.
+    ...callFields("/attachment/came/requestId", "/attachment/came"),
+  ],
+};
+
+/**
+ * The tokens that were read for the first time or written. What is read again from the cache at
+ * each step was 36 times all the rest in 267 real sessions, and would say nothing about the work.
+ * Null if any of it is missing: a smaller number would look right.
+ */
+export function countTokens(lines: unknown[][]): number | null {
+  // Each block of a message repeats its id and its usage. Only the last one is sure to be final.
+  const calls = new Map<unknown, unknown[]>();
+  let summaries = 0;
+  let sent = 0;
+  let answered = 0;
+  const width = COUNTED.length + 2;
+  for (const [subtype, asked, ...rest] of lines) {
+    const [id, ...message] = rest.slice(0, width);
+    const [requestId, ...summary] = rest.slice(width);
+    if (subtype === "compact_boundary") summaries++;
+    if (asked) sent++;
+    if (summary[0]) answered++;
+    if (id && (message[0] || !calls.has(id))) calls.set(id, message);
+    if (requestId) calls.set(requestId, summary);
+  }
+  // Versions before 2.1.345 do not say what a summary spent, and an interrupted one never does.
+  if (calls.size === 0 || Math.max(summaries, sent) > answered) return null;
+  let total = 0;
+  for (const [stopReason, ...counts] of calls.values()) {
+    if (!stopReason) return null;
+    for (const count of counts) {
+      if (typeof count !== "number") return null;
+      total += count;
+    }
+  }
+  return total;
 }
 
 /** What `claude --help` lists for `--model` and `--effort`. An alias is always the latest model. */

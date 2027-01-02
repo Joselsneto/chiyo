@@ -95,6 +95,8 @@ its part, and its result goes to the next one.
   to say which. If it does not, you choose.
 - An agent with several results on the way waits for all of them. Branches work at the same time.
 - An agent works at most 3 times in a run by itself. Then the run stops and asks you.
+- All of them together work at most 20 times. Then no other starts, the ones at work finish, and one
+  agent asks you for all the others. If you go on, they can work 20 more times.
 - An agent can also wait for your approval before its result moves on.
 - A usage limit pauses the run, and no other agent starts. About a minute after the limit ends, Chiyo
   continues the conversations it stopped, where they were. No other failure is tried again by itself.
@@ -118,6 +120,11 @@ stops on the machine that has it.
   takes you to it: look at a result, choose where it goes, or try again. To have something changed
   first, answer in its conversation.
 - At the end, **See the result** opens what left the factory, and Chiyo says which branch has the work.
+- **What was done** shows the tokens that each agent spent until its result, and the whole run. It counts
+  what they, and the agents they called, read for the first time and wrote. At each step they also read
+  the conversation again from a cache. That is many times more and is left out. Chiyo only shows what
+  Claude Code recorded. **At least** means that some of it is not known, such as what an agent without a
+  result spent.
 - **Talk to it alone**, on any agent, starts a conversation with its instructions, outside the run.
 
 During a run the floor shows the factory it started with. What you change then is for the next one.

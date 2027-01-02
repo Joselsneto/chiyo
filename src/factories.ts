@@ -280,7 +280,10 @@ async function look(step: Step, sessions: Session[]): Promise<Seen | null> {
   if (!hasNews) return { stepId: step.id, session, last: null };
   try {
     const { messages } = await backend.conversation(session.transcript, {});
-    return { stepId: step.id, session, last: messages.at(-1) ?? null };
+    const last = messages.at(-1) ?? null;
+    // Read once, when there is a result to take. Without it the run goes on all the same.
+    const tokens = last?.endsTurn && (await backend.tokens(session.transcript).catch(() => null));
+    return { stepId: step.id, session, last, tokens: tokens ?? undefined };
   } catch {
     return null;
   }
