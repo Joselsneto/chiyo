@@ -1,3 +1,5 @@
+import { activeRun, sessionOf, type Run, type Step } from "./factory";
+import { toTitle } from "./title";
 import type {
   Dismissed,
   Item,
@@ -16,16 +18,25 @@ const PRIORITY: Record<Status, number> = { waiting: 0, problem: 1, working: 2, i
 
 export function buildBoard(
   project: Project,
-  sessions: Session[],
+  read: Session[],
   /** Null until GitHub answers for the first time. */
   pullRequests: PullRequest[] | null,
   githubNotice: string | null,
   now: number,
   dismissed: Dismissed = {},
+  /** Of the project's factory, most recent first. */
+  runs: Run[] = [],
 ): ProjectBoard {
+  const sessions = read.map((session) => namedByRun(session, runs));
+  const run = activeRun({ runs });
+  const shown = sessions.filter((session) => !isCovered(session, runs));
+  const inRun = shown.filter((session) => run && stepOf(session, run));
+  const others = shown.filter((session) => !inRun.includes(session));
   const items = [
     ...(pullRequests ?? []).flatMap(pullRequestItem),
-    ...sessionItems(sessions, now, dismissed),
+    ...stepItems(runs, sessions),
+    // Apart, because what a run does is not a sign that the person followed another conversation.
+    ...[inRun, others].flatMap((some) => sessionItems(some, now, dismissed)),
   ].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.since - a.since);
   const activity = [
     ...sessions.map((session) => session.lastActivity),
@@ -100,6 +111,71 @@ function review(ci: string, verification: Verification): Pick<Item, "reason" | "
     case "none":
       return { reason: `${ci}, needs your review` };
   }
+}
+
+/** The agents of a run that wait for the person, or that have no session to show yet. */
+function stepItems(runs: Run[], sessions: Session[]): Item[] {
+  const run = activeRun({ runs });
+  return (run?.steps ?? []).flatMap((step): Item[] => {
+    const verdict = stepVerdict(step, sessionOf(step, sessions) !== null);
+    if (!run || !verdict) return [];
+    return [
+      {
+        id: `step-${step.id}`,
+        ...verdict,
+        title: stepTitle(run, step),
+        since: step.endedAt ?? step.startedAt ?? run.startedAt,
+        action: { kind: "factory", stepId: step.id },
+      },
+    ];
+  });
+}
+
+function stepVerdict(
+  { state, error }: Step,
+  hasSession: boolean,
+): Pick<Item, "status" | "reason"> | null {
+  switch (state) {
+    case "approval":
+      return { status: "waiting", reason: "Its result needs your approval" };
+    case "choice":
+      return { status: "waiting", reason: "Choose where its result goes" };
+    case "failed":
+      return { status: "waiting", reason: toTitle(`Could not finish: ${error}`) };
+    case "starting":
+    case "working":
+      return hasSession ? null : { status: "working", reason: "Starting" };
+    default:
+      return null;
+  }
+}
+
+const stepTitle = ({ task, factory }: Run, { agentId }: Step) =>
+  toTitle(`${factory.agents.find(({ id }) => id === agentId)?.name}: ${task}`);
+
+const stepOf = (session: Session, { steps }: Run) =>
+  steps.find((step) => sessionOf(step, [session]) !== null);
+
+/** What the agent got is long. The title says only who it is and the task. */
+function namedByRun(session: Session, runs: Run[]): Session {
+  for (const run of runs) {
+    const step = stepOf(session, run);
+    if (step) return { ...session, title: stepTitle(run, step) };
+  }
+  return session;
+}
+
+/**
+ * In a run, what ends goes to the next agent and not to the person. Only the last result of a run
+ * that got to its end is for them.
+ */
+function isCovered(session: Session, runs: Run[]): boolean {
+  if (session.state !== "finished" && session.state !== "stalled") return false;
+  return runs.some((run) => {
+    const step = stepOf(session, run);
+    const last = [...run.steps].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
+    return step !== undefined && (run.endedAt === null || run.stopped || step !== last);
+  });
 }
 
 function sessionItems(sessions: Session[], now: number, dismissed: Dismissed): Item[] {

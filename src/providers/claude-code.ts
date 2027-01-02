@@ -1,4 +1,5 @@
 import type { Choice, Chosen, Reply, Session, SessionState } from "../domain/types";
+import { toTitle } from "../domain/title";
 import {
   describeAction,
   isRecord,
@@ -6,7 +7,6 @@ import {
   questionsIn,
   shellQuote,
   STALLED_AFTER_MS,
-  toTitle,
   type LiveSessions,
   type LiveStates,
   type ParsedSession,
@@ -323,6 +323,20 @@ export interface ClaudeCli {
   stop(id: string): Promise<void>;
   /** Returns what the command printed. */
   resume(reply: Reply, prompt: string): Promise<string>;
+}
+
+/** Throws if it may still be running. One whose process already ended has nothing to stop. */
+export async function stopSession(
+  id: string,
+  { live, stop }: Pick<ClaudeCli, "live" | "stop">,
+): Promise<void> {
+  try {
+    await stop(id);
+  } catch (cause) {
+    const running = await live();
+    const isIt = (one: string) => one.startsWith(id);
+    if (!running || [...running.background, ...running.openElsewhere].some(isIt)) throw cause;
+  }
 }
 
 /** After `claude stop`, a session open with `claude attach` still counts as running for a while. */

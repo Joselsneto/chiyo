@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildBoard, sortBoards, waitingItems } from "./status";
+import type { Run, Step } from "./factory";
+import { drawn } from "./factory-drawing";
+import { newRun } from "./factory-run";
 import type { PullRequest, Session } from "./types";
 
 const NOW = Date.parse("2027-01-02T12:00:00Z");
@@ -143,5 +146,58 @@ describe("project status", () => {
     const idle = buildBoard({ name: "a", path: "/a" }, [], [], null, NOW);
     const waiting = buildBoard({ name: "z", path: "/z" }, [], [pr()], null, NOW);
     expect(sortBoards([idle, waiting]).map((board) => board.project.name)).toEqual(["z", "a"]);
+  });
+});
+
+describe("a factory's run on the board", () => {
+  const steps = (...states: [Step["state"], string | null, Partial<Step>?][]) => {
+    const base = newRun({ id: "run", path: "/projects/game" }, "Add music\nnow", drawn("A>B"), undefined, 0);
+    const [first] = base.steps;
+    return states.map(([state, sessionId, over], index) => ({
+      ...base,
+      steps: [{ ...first!, id: `${index}`, state, sessionId, endedAt: index, ...over }],
+    }));
+  };
+  const runOf = (...states: Parameters<typeof steps>): Run => {
+    const runs = steps(...states);
+    return { ...runs[0]!, steps: runs.flatMap((run) => run.steps) };
+  };
+  const board = (sessions: Session[], ...runs: Run[]) =>
+    buildBoard(project, sessions, [], null, NOW, {}, runs);
+
+  it.each([
+    ["approval", "Its result needs your approval"],
+    ["choice", "Choose where its result goes"],
+    ["failed", "Could not finish: Not trusted"],
+  ] as const)("a step in %s waits for the person, once", (state, reason) => {
+    const run = runOf([state, "s1", { error: "Not trusted" }]);
+    const { items } = board([session({ state: "finished" })], run);
+    expect(items).toMatchObject([
+      { status: "waiting", title: "A: Add music now", reason, action: { kind: "factory", stepId: "0" } },
+    ]);
+  });
+
+  it("sessions whose result moved on stay quiet, and the others do not", () => {
+    const run = runOf(["done", "s1"], ["working", "s2"]);
+    const own = session({ id: "mine", state: "finished", lastActivity: NOW - 9 * MINUTE });
+    const sessions = [session({ id: "s1-whole", state: "finished" }), session({ id: "s2" }), own];
+    expect(board(sessions, run).items.map(({ id }) => id)).toEqual(["session-mine", "session-s2"]);
+  });
+
+  it("still says that an agent in the middle of a run has a question", () => {
+    const { items } = board([session({ state: "question" })], runOf(["working", "s1"]));
+    expect(items).toMatchObject([{ id: "session-s1", status: "waiting", title: "A: Add music now" }]);
+  });
+
+  it("is working while a session does not show up yet", () => {
+    expect(board([], runOf(["starting", null])).status).toBe("working");
+    expect(board([], runOf(["working", "s1"])).status).toBe("working");
+  });
+
+  it("shows the last result when the run ends, unless the person stopped it", () => {
+    const sessions = ["s1", "s2"].map((id) => session({ id, state: "finished" }));
+    const run = { ...runOf(["done", "s1"], ["done", "s2"]), endedAt: NOW };
+    expect(board(sessions, run).items.map(({ id }) => id)).toEqual(["session-s2"]);
+    expect(board(sessions, { ...run, stopped: true }).items).toEqual([]);
   });
 });

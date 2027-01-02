@@ -3,6 +3,11 @@ import type { Decision, Factory, FactoryRecord } from "./factory";
 /** What the screen can do with one project's factory. Each one throws the reason in plain language. */
 export interface FactoryControl {
   record: FactoryRecord;
+  /**
+   * What went wrong without the person having asked for anything, or why the record could not be
+   * read. In that case it is empty, nothing can be changed and the file stays as it is.
+   */
+  error: string | null;
   /** Saves it. A run that is going on keeps the one it started with. */
   save(factory: Factory): Promise<void>;
   /** `startAt` is only needed when no agent is free of incoming belts. */

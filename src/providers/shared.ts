@@ -40,14 +40,6 @@ export interface LiveSessions {
 /** Silence longer than this, in the middle of a task, is treated as stalled. */
 export const STALLED_AFTER_MS = 10 * 60 * 1000;
 
-const TITLE_LIMIT = 90;
-
-/** A whole request squeezed into one short line. */
-export function toTitle(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > TITLE_LIMIT ? `${line.slice(0, TITLE_LIMIT - 1).trimEnd()}…` : line;
-}
-
 /** The fields that say the most about what a tool did, in any provider. The first one found wins. */
 const DETAILS = ["command", "cmd", "file_path", "path", "url", "pattern", "query", "skill", "description"];
 

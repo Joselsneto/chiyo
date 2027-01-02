@@ -1,0 +1,259 @@
+import { backend } from "./backend";
+import {
+  activeRun,
+  EMPTY_RECORD,
+  sessionOf,
+  type FactoryRecord,
+  type Run,
+  type Step,
+} from "./domain/factory";
+import type { FactoryControl } from "./domain/factory-control";
+import { promptFor, talkPrompt } from "./domain/factory-prompt";
+import {
+  advance,
+  agentOf,
+  decide,
+  isWaitingForPerson,
+  newRun,
+  notStarted,
+  reopened,
+  started,
+  stopped,
+  type Seen,
+} from "./domain/factory-run";
+import type { Session } from "./domain/types";
+
+/** Older runs are forgotten. Their sessions stay where they are. */
+const MAX_RUNS = 20;
+
+interface Kept {
+  record: FactoryRecord;
+  /** What went wrong the last time, in plain language. */
+  error: string | null;
+  /** Nothing is saved over a file that could not be read. */
+  isUnreadable: boolean;
+}
+
+/**
+ * Keeps the factories of all projects, and is the only one that changes them. An agent is saved as
+ * "starting" before it starts. If Chiyo closes before the answer, it is not started twice.
+ */
+export function keepFactories() {
+  let all: Readonly<Record<string, Kept>> = {};
+  const listeners = new Set<() => void>();
+  const queues = new Map<string, Promise<unknown>>();
+  const moving = new Set<string>();
+
+  const keptOf = (path: string): Kept =>
+    all[path] ?? { record: EMPTY_RECORD, error: null, isUnreadable: true };
+
+  const show = (path: string, news: Partial<Kept>) => {
+    all = { ...all, [path]: { ...keptOf(path), ...news } };
+    for (const listener of listeners) listener();
+  };
+
+  /** One at a time in each project, so that each change sees the ones before it. */
+  const inTurn = (path: string, work: () => Promise<void>): Promise<void> => {
+    const done = (queues.get(path) ?? Promise.resolve()).then(work);
+    queues.set(
+      path,
+      done.catch(() => {}),
+    );
+    return done;
+  };
+
+  const load = (path: string) =>
+    inTurn(path, async () => {
+      if (!keptOf(path).isUnreadable) return;
+      try {
+        const record = await backend.loadFactory(path);
+        const runs = record.runs.map((run) => (run.endedAt === null ? reopened(run) : run));
+        show(path, { record: { ...record, runs }, error: null, isUnreadable: false });
+      } catch (cause) {
+        show(path, { error: messageOf(cause) });
+      }
+    });
+
+  const change = (path: string, next: (record: FactoryRecord) => FactoryRecord) =>
+    inTurn(path, async () => {
+      const { record: before, error, isUnreadable } = keptOf(path);
+      if (isUnreadable) throw error ?? "This factory was not read yet.";
+      const record = next(before);
+      if (record === before) return;
+      await backend.saveFactory(path, record);
+      show(path, { record, error: null });
+      const run = activeRun(record);
+      const wasStarting = activeRun(before)?.steps.filter(isStarting).map(({ id }) => id) ?? [];
+      for (const step of run?.steps.filter(isStarting) ?? []) {
+        if (run && !wasStarting.includes(step.id)) void start(path, run, step);
+      }
+    });
+
+  const changeRun = (path: string, id: string, next: (run: Run) => Run) =>
+    change(path, (record) => withRun(record, id, next));
+
+  const start = async (path: string, run: Run, step: Step) => {
+    const { name, chosen } = agentOf(run, step);
+    let sessionId: string | null = null;
+    let answered: (run: Run) => Run;
+    try {
+      const id = await backend.startSession(step.cwd ?? path, promptFor(run, step), chosen);
+      sessionId = id;
+      answered = (latest) => started(latest, step, id);
+    } catch (cause) {
+      answered = (latest) => notStarted(latest, step, messageOf(cause));
+    }
+    await changeRun(path, run.id, answered).catch((cause) => {
+      // It is true even if it could not be saved.
+      const record = withRun(keptOf(path).record, run.id, answered);
+      show(path, { record, error: messageOf(cause) });
+    });
+    const latest = keptOf(path).record.runs.find(({ id }) => id === run.id);
+    if (sessionId && latest?.stopped) {
+      await stopAgents([{ name, sessionId }]).catch((cause) =>
+        show(path, { error: messageOf(cause) }),
+      );
+    }
+  };
+
+  /** Moves the run on, by what its sessions are doing. Called at each refresh. */
+  const move = async (path: string, sessions: Session[], now: number) => {
+    const run = activeRun(keptOf(path).record);
+    if (!run || moving.has(path)) return;
+    moving.add(path);
+    try {
+      const watched = run.steps.filter(
+        (step) => step.sessionId && (step.state === "working" || isWaitingForPerson(step)),
+      );
+      const seen = await Promise.all(watched.map((step) => look(step, sessions)));
+      await changeRun(path, run.id, (latest) =>
+        advance(
+          latest,
+          seen.filter((one) => one !== null),
+          now,
+        ),
+      );
+    } catch (cause) {
+      show(path, { error: messageOf(cause) });
+    } finally {
+      moving.delete(path);
+    }
+  };
+
+  const control = (path: string): FactoryControl => {
+    const { record, error } = keptOf(path);
+    return {
+      record,
+      error,
+      save: (factory) => change(path, (latest) => ({ ...latest, factory })),
+      run: (task, startAt) =>
+        change(path, (latest) => {
+          if (activeRun(latest)) throw "A task is already going through this factory.";
+          if (!task.trim()) throw "Write the task first.";
+          const id = crypto.randomUUID();
+          const run = newRun({ id, path }, task.trim(), latest.factory, startAt, Date.now());
+          return { ...latest, runs: [run, ...latest.runs].slice(0, MAX_RUNS) };
+        }),
+      async stop() {
+        const atWork: AtWork[] = [];
+        await change(path, (latest) => {
+          const run = activeRun(latest);
+          if (!run) return latest;
+          // One that is still starting is stopped as soon as it answers.
+          atWork.push(...agentsAtWork(run));
+          return withRun(latest, run.id, (one) => stopped(one, Date.now()));
+        });
+        await stopAgents(atWork);
+      },
+      async decide(stepId, decision) {
+        const run = activeRun(keptOf(path).record);
+        if (!run) throw "This run already ended.";
+        const step = run.steps.find(({ id }) => id === stepId);
+        // What looks stopped may not be, and two agents must not do the same step.
+        if (decision.kind === "retry" && step?.sessionId && isWaitingForPerson(step)) {
+          await stopAgents([{ name: agentOf(run, step).name, sessionId: step.sessionId }]);
+        }
+        await changeRun(path, run.id, (latest) => decide(latest, stepId, decision, Date.now()));
+      },
+      async talk(agentId, prompt) {
+        const agent = keptOf(path).record.factory.agents.find(({ id }) => id === agentId);
+        if (!agent) throw "This agent no longer exists.";
+        if (!prompt.trim()) throw "Write something first.";
+        const sessionId = await backend.startSession(path, talkPrompt(agent, prompt), agent.chosen);
+        await change(path, (latest) => ({
+          ...latest,
+          chats: { ...latest.chats, [agentId]: sessionId },
+        }));
+      },
+    };
+  };
+
+  return {
+    load,
+    move,
+    control,
+    all: () => all,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+/** The sessions a factory needs to see, even when there are many more recent ones. */
+export function sessionsOf({ runs, chats }: FactoryRecord): string[] {
+  const steps = runs[0]?.steps.flatMap(({ sessionId }) => sessionId ?? []) ?? [];
+  return [...steps, ...Object.values(chats)];
+}
+
+const isStarting = ({ state }: Step) => state === "starting";
+
+/** The same record if the run did not change, so that nothing is saved. */
+function withRun(record: FactoryRecord, id: string, next: (run: Run) => Run): FactoryRecord {
+  const before = record.runs.find((run) => run.id === id);
+  const after = before && next(before);
+  if (!after || JSON.stringify(after) === JSON.stringify(before)) return record;
+  return { ...record, runs: record.runs.map((run) => (run === before ? after : run)) };
+}
+
+/** Null if its conversation could not be read. The next refresh tries again. */
+async function look(step: Step, sessions: Session[]): Promise<Seen | null> {
+  const session = sessionOf(step, sessions);
+  const hasNews = session?.state === "finished" && session.lastActivity > (step.endedAt ?? 0);
+  if (!hasNews) return { stepId: step.id, session, last: null };
+  try {
+    const { messages } = await backend.conversation(session.transcript, {});
+    return { stepId: step.id, session, last: messages.at(-1) ?? null };
+  } catch {
+    return null;
+  }
+}
+
+interface AtWork {
+  name: string;
+  sessionId: string;
+}
+
+const agentsAtWork = (run: Run): AtWork[] =>
+  run.steps.flatMap((step) =>
+    step.state === "working" && step.sessionId
+      ? [{ name: agentOf(run, step).name, sessionId: step.sessionId }]
+      : [],
+  );
+
+async function stopAgents(agents: AtWork[]): Promise<void> {
+  const failures = await Promise.all(
+    agents.map(({ name, sessionId }) =>
+      backend.stopSession(sessionId).then(
+        () => null,
+        (cause) => `${name} could not be stopped, and may still be working: ${messageOf(cause)}`,
+      ),
+    ),
+  );
+  const failed = failures.filter((failure) => failure !== null);
+  if (failed.length > 0) throw failed.join("\n");
+}
+
+export function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}

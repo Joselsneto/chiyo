@@ -1,6 +1,7 @@
 import type { Backend } from "./backend";
+import { demoFactories, demoSessions } from "./demo-factory";
 import type { Chosen, Message, Project, PullRequest, Session } from "./domain/types";
-import { START_CHOICES } from "./providers";
+import { START_CHOICES, type LiveSessions } from "./providers";
 
 /** Made-up data, to see and test the screen without real projects. */
 
@@ -112,13 +113,27 @@ const DEMO: Record<string, DemoProject> = {
   "tide-clock": {
     prs: [[23, "fix(tides): use the time zone of the beach", 26, { verification: "expired" }]],
   },
+  "recipe-box": {},
+  "bike-routes": {},
+  "harbor-map": {},
   "caption-generator": { notice: "No GitHub repository" },
 };
 
 let lastChosen: Chosen = {};
 let projects: Project[] = Object.keys(DEMO).map((name) => ({ name, path: `/example/${name}` }));
 
-const demoOf = (path: string): DemoProject => DEMO[path.split("/").at(-1) ?? ""] ?? {};
+const demoOf = (path: string): DemoProject => DEMO[path.split("/")[2] ?? ""] ?? {};
+
+/** An agent can also start in a worktree, which is inside its project. */
+const projectOf = (folder: string) => folder.split("/").slice(0, 3).join("/");
+
+/** Every session here says its own state. */
+const LIVE: LiveSessions = {
+  states: new Map(),
+  background: new Set(),
+  waiting: new Set(),
+  openElsewhere: new Set(),
+};
 
 const idOf = (path: string, title: string) => `${path}#${title}`;
 
@@ -130,6 +145,7 @@ function toSessions(path: string, sessions: DemoProject["sessions"] = []): Sessi
     state,
     title,
     branch: null,
+    cwd: path,
     lastActivity: OPENED_AT - minutesAgo * MINUTE,
     resumeCommand: `cd '${path}' && claude --resume example`,
     reply: state === "working" ? "working" : { id: title, cwd: path },
@@ -151,19 +167,24 @@ export const demoBackend: Backend = {
     projects = projects.filter((project) => project.path !== path);
     return projects;
   },
-  liveSessions: async () => null,
-  sessions: async (path) => toSessions(path, demoOf(path).sessions),
+  liveSessions: async () => LIVE,
+  sessions: async (path) => [
+    ...demoSessions.of(path),
+    ...toSessions(path, demoOf(path).sessions),
+  ],
   async history(path) {
     const { past, hasMore = false } = demoOf(path);
     return { sessions: toSessions(path, past), hasMore };
   },
   async conversation({ file }, { after, before }) {
-    const said = conversations.get(file) ?? [];
+    const said =
+      demoSessions.said(file) ??
+      (conversations.get(file) ?? []).map(([from, text]) => ({ from, text }));
     const end = before ?? said.length;
     const start = Math.max(after ?? 0, end - DEMO_PAGE, 0);
     const messages = said
       .slice(start, end)
-      .map(([from, text], index) => ({ id: `${start + index}`, from, text }));
+      .map((one, index) => ({ ...one, id: `${start + index}` }));
     return { messages, start, end };
   },
   newSessionProvider: "Claude Code",
@@ -171,14 +192,14 @@ export const demoBackend: Backend = {
   loadChosen: () => lastChosen,
   saveChosen: (chosen) => void (lastChosen = chosen),
   async startSession(path, prompt) {
-    const demo = demoOf(path);
-    if (demo.notice) {
+    if (demoOf(path).notice) {
       throw `Workspace not trusted. Run \`claude\` in ${path} once and accept the trust prompt, then retry.`;
     }
-    const minutesAgo = (OPENED_AT - Date.now()) / MINUTE;
-    demo.sessions = [...(demo.sessions ?? []), ["working", prompt, minutesAgo]];
+    return demoSessions.start(projectOf(path), path, prompt);
   },
+  stopSession: async (id) => demoSessions.stop(id),
   async reply({ id: title, cwd }, prompt) {
+    if (demoSessions.reply(title, prompt)) return;
     const demo = demoOf(cwd);
     const session = [...(demo.sessions ?? []), ...(demo.past ?? [])].find((one) => one[1] === title);
     if (!session) return;
@@ -195,6 +216,8 @@ export const demoBackend: Backend = {
       DEMO_ANSWER_MS,
     );
   },
+  loadFactory: async (path) => demoFactories.load(path),
+  saveFactory: async (path, record) => demoFactories.save(path, record),
   async pullRequests(path) {
     const { prs = [], notice } = demoOf(path);
     if (notice) throw notice;

@@ -203,11 +203,25 @@ export function forwardBelts({ belts }: Factory, starts: string[]): Belt[] {
   return forward;
 }
 
-export function sessionOf({ sessionId }: Step, sessions: Session[]): Session | null {
+/** For a chat: `sessionOf({ sessionId: chats[agentId] ?? null }, sessions)`. */
+export function sessionOf({ sessionId }: Pick<Step, "sessionId">, sessions: Session[]): Session | null {
   return (sessionId && sessions.find(({ id }) => id.startsWith(sessionId))) || null;
 }
 
+/** Throws if what was stored is not a record. An empty one in its place would erase it. */
+export function parseFactory(stored: unknown): FactoryRecord {
+  if (stored === null) return EMPTY_RECORD;
+  const { factory, runs, chats } = stored as Partial<FactoryRecord>;
+  const isFactory = (one: Partial<Factory> | undefined) =>
+    Array.isArray(one?.agents) && Array.isArray(one.belts);
+  const isRun = (run: Partial<Run> | null) => isFactory(run?.factory) && Array.isArray(run?.steps);
+  if (!isFactory(factory) || !Array.isArray(runs) || !runs.every(isRun) || !chats) {
+    throw "This project's factory was saved in a way Chiyo does not understand.";
+  }
+  return stored as FactoryRecord;
+}
+
 /** The run that is going on, if any. */
-export function activeRun({ runs }: FactoryRecord): Run | null {
+export function activeRun({ runs }: Pick<FactoryRecord, "runs">): Run | null {
   return runs[0]?.endedAt === null ? runs[0] : null;
 }
