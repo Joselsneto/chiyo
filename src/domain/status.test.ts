@@ -88,8 +88,15 @@ describe("project status", () => {
     const sessions = [session({ state: "question" }), session({ id: "s2", provider: "Codex" })];
     const board = buildBoard(project, sessions, [], null, NOW);
     expect(board.items.map((item) => item.reason)).toEqual([
-      "Claude Code asked a question",
+      "Claude Code needs your answer",
       "Codex working",
+    ]);
+  });
+
+  it("waits for you when an agent asks for permission", () => {
+    const board = buildBoard(project, [session({ state: "permission" })], [], null, NOW);
+    expect(board.items).toMatchObject([
+      { status: "waiting", reason: "Claude Code asks for permission" },
     ]);
   });
 

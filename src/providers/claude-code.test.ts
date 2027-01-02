@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseSession } from "./claude-code";
-import { STALLED_AFTER_MS, type RawSession } from "./shared";
+import { parseLiveStates, parseSession } from "./claude-code";
+import { STALLED_AFTER_MS, type LiveStates, type RawSession } from "./shared";
 
 const NOW = Date.parse("2027-01-02T12:00:00Z");
 
@@ -24,7 +24,9 @@ const raw = (lines: string[], over: Partial<RawSession> = {}): RawSession => ({
 });
 
 const state = (lines: string[], over?: Partial<RawSession>) =>
-  parseSession(raw(lines, over), NOW)?.state;
+  parseSession(raw(lines, over), NOW, NOT_LISTED)?.state;
+
+const NOT_LISTED: LiveStates = new Map();
 
 describe("session state", () => {
   it("is finished when the last reply calls no tool", () => {
@@ -68,6 +70,54 @@ describe("session state", () => {
   });
 });
 
+describe("what Claude Code says about running sessions", () => {
+  const liveState = (agent: object, lines: string[], over?: Partial<RawSession>) => {
+    const live = parseLiveStates(JSON.stringify([{ sessionId: "abc", ...agent }]));
+    return parseSession(raw(lines, over), NOW, live)?.state;
+  };
+  const midTask = [prompt("hi"), call("t1", "Bash")];
+  const quiet = { modifiedMs: NOW - STALLED_AFTER_MS * 3 };
+
+  it("knows right away when it asks for permission", () => {
+    const agent = { status: "waiting", waitingFor: "permission prompt" };
+    expect(liveState(agent, midTask)).toBe("permission");
+  });
+
+  it("any other wait needs an answer, even one it does not know yet", () => {
+    for (const waitingFor of ["input needed", "something from the future", undefined]) {
+      expect(liveState({ status: "waiting", waitingFor }, midTask)).toBe("question");
+    }
+  });
+
+  it("a slow command is work, not a stalled agent", () => {
+    expect(liveState({ status: "busy" }, midTask, quiet)).toBe("working");
+  });
+
+  it("is finished when idle, unless a subagent is still active", () => {
+    expect(liveState({ status: "idle" }, midTask)).toBe("finished");
+    expect(liveState({ status: "idle" }, midTask, { subagentModifiedMs: NOW - 1000 })).toBe(
+      "working",
+    );
+  });
+
+  it("an idle background session can be between steps, or stuck until you act", () => {
+    const ended = [prompt("hi"), reply("ok")];
+    expect(liveState({ status: "idle", state: "working" }, ended)).toBe("working");
+    expect(liveState({ status: "idle", state: "blocked" }, ended)).toBe("question");
+    expect(liveState({ status: "idle", state: "done" }, ended)).toBe("finished");
+  });
+
+  it("falls back to the file when it says nothing about the session", () => {
+    expect(liveState({ sessionId: "other", status: "busy" }, midTask, quiet)).toBe("stalled");
+    expect(liveState({ status: "from-the-future" }, midTask)).toBe("working");
+  });
+
+  it("ignores entries it does not understand", () => {
+    expect(parseLiveStates('[null, 5, {"status": "busy"}]').size).toBe(0);
+    expect(parseLiveStates('{"not": "a list"}').size).toBe(0);
+  });
+});
+
 describe("tolerant reading", () => {
   it("ignores broken lines, new types and subagents", () => {
     const session = parseSession(
@@ -80,24 +130,30 @@ describe("tolerant reading", () => {
         line("assistant", [{ type: "tool_use", id: "x", name: "Bash" }], { isSidechain: true }),
       ]),
       NOW,
+      NOT_LISTED,
     );
     expect(session).toMatchObject({ state: "finished", title: "Create level 3", branch: "level" });
   });
 
   it("does not invent a session when it understands nothing", () => {
-    expect(parseSession(raw(["{}", "garbage"]), NOW)).toBeNull();
+    expect(parseSession(raw(["{}", "garbage"]), NOW, NOT_LISTED)).toBeNull();
   });
 
   it("uses the person's last request as the title, without internal messages", () => {
     const session = parseSession(
       raw([prompt("Fix login"), prompt("<command-name>/clear</command-name>"), reply("ok")]),
       NOW,
+      NOT_LISTED,
     );
     expect(session?.title).toBe("Fix login");
   });
 
   it("quotes the path in the resume command", () => {
-    const session = parseSession(raw([reply("ok")], { cwd: "/my projects/it's" }), NOW);
+    const session = parseSession(
+      raw([reply("ok")], { cwd: "/my projects/it's" }),
+      NOW,
+      NOT_LISTED,
+    );
     expect(session?.resumeCommand).toBe(`cd '/my projects/it'\\''s' && claude --resume abc`);
   });
 });

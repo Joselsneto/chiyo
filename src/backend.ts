@@ -5,7 +5,7 @@ import { demoBackend } from "./demo";
 import { parseDismissed } from "./domain/dismissed";
 import { parsePullRequests } from "./domain/github";
 import type { Dismissed, Project, PullRequest, Session } from "./domain/types";
-import { parseSession, type RawSession } from "./providers";
+import { parseLiveStates, parseSession, type LiveStates, type RawSession } from "./providers";
 
 /** Everything the screen needs from the outside world. */
 export interface Backend {
@@ -13,7 +13,9 @@ export interface Backend {
   /** Returns null if the person closes the folder picker. */
   pickAndAddProject(): Promise<Project[] | null>;
   removeProject(path: string): Promise<Project[]>;
-  sessions(path: string, now: number): Promise<Session[]>;
+  /** Read once for all projects. Empty if no provider can tell. */
+  liveStates(): Promise<LiveStates>;
+  sessions(path: string, now: number, live: LiveStates): Promise<Session[]>;
   pullRequests(path: string): Promise<PullRequest[]>;
   openUrl(url: string): Promise<void>;
   /** Not a promise, so a dismissed session never flashes on the screen when the app opens. */
@@ -30,9 +32,17 @@ const nativeBackend: Backend = {
     return path === null ? null : invoke("add_project", { path });
   },
   removeProject: (path) => invoke("remove_project", { path }),
-  async sessions(path, now) {
+  async liveStates() {
+    try {
+      return parseLiveStates(await invoke("read_claude_agents"));
+    } catch {
+      // Claude Code is missing, too old or slow. The session files still give a good guess.
+      return new Map();
+    }
+  },
+  async sessions(path, now, live) {
     const raw = await invoke<RawSession[]>("read_sessions", { path });
-    return raw.flatMap((session) => parseSession(session, now) ?? []);
+    return raw.flatMap((session) => parseSession(session, now, live) ?? []);
   },
   pullRequests: async (path) => parsePullRequests(await invoke("read_pull_requests", { path })),
   openUrl,

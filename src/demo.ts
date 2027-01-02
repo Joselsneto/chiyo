@@ -32,7 +32,10 @@ const DEMO: Record<string, DemoProject> = {
     prs: [[17, "fix(solver): accept a board with no center piece", 95, { checks: "red" }]],
   },
   "receipt-bot": {
-    sessions: [["working", "Read receipts from crooked photos", 2]],
+    sessions: [
+      ["permission", "Install the image library", 1],
+      ["working", "Read receipts from crooked photos", 2],
+    ],
     prs: [[8, "refactor(ocr): split out image reading", 4, { checks: "running" }]],
   },
   "workshop-site": {
@@ -52,6 +55,7 @@ export const demoBackend: Backend = {
     projects = projects.filter((project) => project.path !== path);
     return projects;
   },
+  liveStates: async () => new Map(),
   sessions: async (path) =>
     (demoOf(path).sessions ?? []).map(([state, title, minutesAgo, over], index) => ({
       id: `${path}-${index}`,

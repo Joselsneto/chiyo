@@ -16,7 +16,7 @@ becomes an issue, not code.
 - `src/domain/`: pure rules (status, GitHub, time). No access to disk, network or screen.
 - `src/providers/`: one file per provider. The only place that knows each one's format.
 - `src/backend.ts`: the boundary between the screen and the computer. `src/demo.ts` mimics it.
-- `src-tauri/src/`: reads files and calls `git` and `gh`. It does not decide what things mean.
+- `src-tauri/src/`: reads files and calls `git`, `gh` and `claude`. It does not decide what things mean.
 
 Chiyo only reads other people's projects. It never writes to them or to the sessions.
 No data leaves the computer, apart from the calls to GitHub through `gh`.

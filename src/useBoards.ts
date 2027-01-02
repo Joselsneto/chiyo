@@ -3,6 +3,7 @@ import { backend } from "./backend";
 import { dismiss } from "./domain/dismissed";
 import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
+import type { LiveStates } from "./providers";
 
 const SESSIONS_EVERY_MS = 5_000;
 /** GitHub limits calls per hour, so PRs are read less often. */
@@ -30,9 +31,10 @@ export function useBoards() {
     reading.current = true;
     try {
       const startedAt = Date.now();
+      const live = await backend.liveStates();
       await Promise.all(
         list.map(async ({ path }) => {
-          const next = await readProject(path, startedAt, cache.current[path], force);
+          const next = await readProject(path, startedAt, live, cache.current[path], force);
           cache.current = { ...cache.current, [path]: next };
         }),
       );
@@ -95,10 +97,11 @@ export function useBoards() {
 async function readProject(
   path: string,
   now: number,
+  live: LiveStates,
   previous: Reading | undefined,
   force: boolean,
 ): Promise<Reading> {
-  const sessions = await backend.sessions(path, now).catch(() => previous?.sessions ?? []);
+  const sessions = await backend.sessions(path, now, live).catch(() => previous?.sessions ?? []);
   const isFresh = previous && now - previous.pullRequestsReadAt < PULL_REQUESTS_EVERY_MS;
   if (isFresh && !force) return { ...previous, sessions };
 

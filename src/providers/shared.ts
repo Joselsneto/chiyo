@@ -1,3 +1,5 @@
+import type { SessionState } from "../domain/types";
+
 /** What the Rust side delivers for each session file, whoever wrote it. */
 export interface RawSession {
   provider: "claude-code" | "codex";
@@ -9,6 +11,12 @@ export interface RawSession {
   /** Last complete lines of the file. */
   lines: string[];
 }
+
+/**
+ * What the providers themselves say their running sessions are doing, by session id.
+ * A session that is not here is judged by its file.
+ */
+export type LiveStates = ReadonlyMap<string, SessionState>;
 
 /** Silence longer than this, in the middle of a task, is treated as stalled. */
 export const STALLED_AFTER_MS = 10 * 60 * 1000;

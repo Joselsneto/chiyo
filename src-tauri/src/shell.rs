@@ -1,4 +1,4 @@
-//! Runs `git` and `gh` with a time limit.
+//! Runs `git`, `gh` and `claude` with a time limit.
 
 use std::{
     io::Read,
@@ -16,12 +16,22 @@ pub struct Output {
 }
 
 pub fn run(program: &str, args: &[&str], cwd: &str) -> Result<Output, String> {
+    run_within(TIMEOUT, program, args, cwd)
+}
+
+pub fn run_within(
+    timeout: Duration,
+    program: &str,
+    args: &[&str],
+    cwd: &str,
+) -> Result<Output, String> {
     let mut child = Command::new(program)
         .args(args)
         .current_dir(cwd)
-        .env("PATH", path_with_homebrew())
+        .env("PATH", full_path())
         .env("GH_PROMPT_DISABLED", "1")
         .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -36,7 +46,7 @@ pub fn run(program: &str, args: &[&str], cwd: &str) -> Result<Output, String> {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break status;
         }
-        if started.elapsed() > TIMEOUT {
+        if started.elapsed() > timeout {
             let _ = child.kill();
             let _ = child.wait();
             return Err(format!("{program} took too long to respond"));
@@ -60,9 +70,22 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String>
     })
 }
 
-/// An app opened from Finder does not inherit the terminal's PATH, so a `gh`
-/// installed by Homebrew would not be found.
-fn path_with_homebrew() -> String {
+/// An app opened from Finder does not inherit the terminal's PATH, so a `gh` installed by
+/// Homebrew, or a `claude` installed by its own installer, would not be found.
+fn full_path() -> String {
     let current = std::env::var("PATH").unwrap_or_default();
-    format!("{current}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+    let home = std::env::var("HOME").unwrap_or_default();
+    format!("{current}:{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gives_up_on_a_slow_program() {
+        let started = Instant::now();
+        assert!(run_within(Duration::from_millis(100), "sleep", &["5"], "/").is_err());
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
 }

@@ -5,6 +5,7 @@ import {
   shellQuote,
   STALLED_AFTER_MS,
   toTitle,
+  type LiveStates,
   type RawSession,
 } from "./shared";
 
@@ -15,6 +16,9 @@ import {
  * depends on it lives in this file, and a line that cannot be understood is
  * ignored instead of taking the board down.
  */
+
+/** What a running session can be stopped on that is a yes or no to an action. */
+const PERMISSION_WAITS = new Set(["permission prompt", "sandbox request", "worker request"]);
 
 /** A subagent that wrote more recently than this is still working. */
 const SUBAGENT_ACTIVE_MS = 2 * 60 * 1000;
@@ -35,7 +39,32 @@ interface Entry {
   blocks: Block[];
 }
 
-export function parseSession(raw: RawSession, now: number): Session | null {
+/**
+ * Reads `claude agents --json`, the documented way to know what each running session is doing:
+ * https://code.claude.com/docs/en/agent-view#read-session-state-from-a-script
+ */
+export function parseLiveStates(output: string): LiveStates {
+  const agents: unknown = JSON.parse(output);
+  const states = new Map<string, SessionState>();
+  for (const agent of Array.isArray(agents) ? agents : []) {
+    const state = isRecord(agent) && liveState(agent);
+    if (state && typeof agent.sessionId === "string") states.set(agent.sessionId, state);
+  }
+  return states;
+}
+
+function liveState({ status, state, waitingFor }: Record<string, unknown>): SessionState | null {
+  if (status === "waiting") {
+    return PERMISSION_WAITS.has(String(waitingFor)) ? "permission" : "question";
+  }
+  // Only background sessions have `state`. It tells apart an idle process that is between two
+  // steps of its work, or that needs the person for something like an expired login.
+  if (status === "busy" || state === "working") return "working";
+  if (state === "blocked") return "question";
+  return status === "idle" ? "finished" : null;
+}
+
+export function parseSession(raw: RawSession, now: number, live: LiveStates): Session | null {
   const entries = raw.lines.flatMap(parseLine);
   const last = entries.at(-1);
   if (!last) return null;
@@ -45,7 +74,7 @@ export function parseSession(raw: RawSession, now: number): Session | null {
   return {
     id: raw.id,
     provider: "Claude Code",
-    state: sessionState(entries, last, raw, now),
+    state: sessionState(entries, last, raw, now, live.get(raw.id)),
     title: sessionTitle(entries) ?? branch ?? "Untitled session",
     branch,
     lastActivity,
@@ -53,15 +82,24 @@ export function parseSession(raw: RawSession, now: number): Session | null {
   };
 }
 
-function sessionState(entries: Entry[], last: Entry, raw: RawSession, now: number): SessionState {
+function sessionState(
+  entries: Entry[],
+  last: Entry,
+  raw: RawSession,
+  now: number,
+  live: SessionState | undefined,
+): SessionState {
+  if (live && live !== "finished") return live;
+
   const pending = pendingTools(entries);
-  if (pending.some((block) => QUESTION_TOOLS.has(block.name ?? ""))) return "question";
+  if (!live && pending.some((block) => QUESTION_TOOLS.has(block.name ?? ""))) return "question";
 
   const subagentActive =
     raw.subagentModifiedMs !== null && now - raw.subagentModifiedMs < SUBAGENT_ACTIVE_MS;
   if (subagentActive) return "working";
 
   const turnEnded =
+    live === "finished" ||
     (last.type === "assistant" && pending.length === 0) || wasInterrupted(last);
   if (turnEnded) return "finished";
 
