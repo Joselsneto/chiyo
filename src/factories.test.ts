@@ -827,3 +827,105 @@ it("the run goes on when what a step spent takes too long, and a late answer cha
     vi.useRealTimers();
   }
 });
+
+const refresh = async (factory: { load(path: string): Promise<void> }) => {
+  await factory.load(PATH);
+  await flush();
+};
+
+/** An agent started, but the disk refused to keep it. */
+async function startUnsaved() {
+  const factory = await open();
+  const answer = pending<string>();
+  start.mockReturnValueOnce(answer.promise);
+  await factory.control().run("Task");
+  save.mockRejectedValueOnce("The disk is full");
+  return { factory, answer };
+}
+
+it("an agent whose start could not be saved is not lost when another Chiyo saves something", async () => {
+  const { factory, answer } = await startUnsaved();
+  const other = await open();
+  answer.resolve("s1");
+  await flush();
+  expect(factory.control().error).toBe("The disk is full");
+  await other.control().save(drawn("A>B B>C"));
+
+  await refresh(factory);
+  expect(disk[PATH]?.runs[0]?.steps).toMatchObject([{ state: "working", sessionId: "s1" }]);
+  expect(factory.control().error).toBeNull();
+  expect(factory.control().record).toEqual(disk[PATH]);
+  await factory.see(session("s1"));
+  await flush();
+  expect(statesIn(factory.control().record)).toEqual(["A done", "B working"]);
+  expect(start).toHaveBeenCalledTimes(2);
+});
+
+it("keeps trying to save that an agent started, and says why it cannot", async () => {
+  const { factory, answer } = await startUnsaved();
+  save.mockRejectedValueOnce("The disk is still full");
+  answer.resolve("s1");
+  await flush();
+  // Another project does not try again for this one.
+  await factory.load("/projects/other");
+  await flush();
+  expect(factory.control().error).toBe("The disk is full");
+  await refresh(factory);
+  expect(factory.control().error).toBe("The disk is still full");
+  await refresh(factory);
+  expect(factory.control().error).toBeNull();
+  expect(statesIn(disk[PATH]!)).toEqual(["A working"]);
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it("once saved, that an agent started does not undo what came after", async () => {
+  disk[PATH] = withFactory("A>B", { A: { needsApproval: true } });
+  const { factory, answer } = await startUnsaved();
+  answer.resolve("s1");
+  await flush();
+  await refresh(factory);
+  await factory.see(session("s1"));
+  expect(statesIn(factory.control().record)).toEqual(["A approval"]);
+  const saves = save.mock.calls.length;
+  await refresh(factory);
+  expect(statesIn(factory.control().record)).toEqual(["A approval"]);
+  expect(save).toHaveBeenCalledTimes(saves);
+});
+
+it("an agent whose start could not be saved is stopped if another Chiyo stopped the run", async () => {
+  const { factory, answer } = await startUnsaved();
+  const other = await open();
+  answer.resolve("s1");
+  await flush();
+  await other.control().stop();
+  expect(stop).not.toHaveBeenCalled();
+  await refresh(factory);
+  expect(stop).toHaveBeenCalledExactlyOnceWith("s1");
+});
+
+it("does not bring back an agent that the person went on without in another Chiyo", async () => {
+  const { factory, answer } = await startUnsaved();
+  const other = await open();
+  answer.resolve("s1");
+  await flush();
+  // To the one that opened in the middle, it may or may not have started.
+  const [step] = other.control().record.runs[0]!.steps;
+  await other.control().decide(step!.id, { kind: "pass", outcome: null });
+  await refresh(factory);
+  expect(statesIn(factory.control().record)).toEqual(["A done"]);
+  expect(factory.control().record.runs[0]?.endedAt).not.toBeNull();
+});
+
+it("does not mix up an agent with the one that started when it was tried again", async () => {
+  const { factory, answer } = await startUnsaved();
+  const other = await open();
+  answer.resolve("s1");
+  await flush();
+  const [step] = other.control().record.runs[0]!.steps;
+  start.mockResolvedValueOnce("s2");
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  await other.control().decide(step!.id, { kind: "retry" });
+  await flush();
+  await refresh(factory);
+  expect(disk[PATH]?.runs[0]?.steps).toMatchObject([{ state: "working", sessionId: "s2" }]);
+});

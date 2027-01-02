@@ -125,10 +125,17 @@ export function decide(run: Run, stepId: string, decision: Decision, now: number
 export const stopped = (run: Run, now: number): Run => ({ ...run, endedAt: now, stopped: true });
 
 export const started = (run: Run, step: Step, sessionId: string): Run =>
-  put(run, { ...step, state: "working", sessionId });
+  answered(run, { ...step, state: "working", sessionId });
 
 export const notStarted = (run: Run, step: Step, error: string): Run =>
-  put(run, { ...step, state: "failed", error });
+  answered(run, { ...step, state: "failed", error });
+
+/** An answer can come late. Meanwhile the person may have gone on without it, or tried again. */
+function answered(run: Run, step: Step): Run {
+  const latest = run.steps.find(({ id }) => id === step.id);
+  const isLate = latest?.state === "done" || latest?.startedAt !== step.startedAt;
+  return isLate ? run : put(run, step);
+}
 
 /** After Chiyo closed. What was starting may be running, so it is not started again. */
 export function reopened(run: Run): Run {

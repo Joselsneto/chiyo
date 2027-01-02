@@ -57,6 +57,8 @@ export function keepFactories() {
   const blindSince = new Map<string, number>();
   /** The steps whose sessions were dealt with, by id. Each one is tried once, even if it fails. */
   const released = new Set<string>();
+  /** What agents answered when they started, and could not be saved yet. */
+  const unsaved = new Set<Answer>();
 
   const keptOf = (path: string): Kept =>
     all[path] ?? { record: EMPTY_RECORD, error: null, isUnreadable: true };
@@ -92,6 +94,7 @@ export function keepFactories() {
         // Something already read stays on the screen. If it cannot be saved either, that is said.
         if (isUnreadable) show(path, { error: messageOf(cause) });
       }
+      for (const answer of unsaved) if (answer.path === path) void keep(answer);
     });
 
   const change = (path: string, next: (record: FactoryRecord) => FactoryRecord) =>
@@ -121,28 +124,35 @@ export function keepFactories() {
 
   const start = async (path: string, run: Run, step: Step) => {
     const { name, chosen } = agentOf(run, step);
-    let sessionId: string | null = null;
-    let answered: (run: Run) => Run;
+    const answer = { path, runId: run.id };
     try {
-      const id = step.sessionId
+      const sessionId = step.sessionId
         ? await goOn(path, step)
         : await backend.startSession(step.cwd ?? path, promptFor(run, step), chosen);
-      sessionId = id;
-      answered = (latest) => started(latest, step, id);
+      const note = (latest: Run) => started(latest, step, sessionId);
+      void keep({ ...answer, note, atWork: [{ name, sessionId }] });
     } catch (cause) {
-      answered = (latest) => notStarted(latest, step, messageOf(cause));
+      const note = (latest: Run) => notStarted(latest, step, messageOf(cause));
+      void keep({ ...answer, note, atWork: [] });
     }
-    await changeRun(path, run.id, answered).catch((cause) => {
-      // It is true even if it could not be saved.
-      const record = withRun(keptOf(path).record, run.id, answered);
-      show(path, { record, error: messageOf(cause) });
-    });
-    const latest = keptOf(path).record.runs.find(({ id }) => id === run.id);
-    if (sessionId && latest?.stopped) {
-      await stopAgents([{ name, sessionId }]).catch((cause) =>
-        show(path, { error: messageOf(cause) }),
-      );
+  };
+
+  /**
+   * Saves what an agent answered when it started. Until that works, the step stays as "starting",
+   * as every other Chiyo sees it, and each refresh tries again.
+   */
+  const keep = async (answer: Answer) => {
+    const { path, runId, note, atWork } = answer;
+    unsaved.delete(answer);
+    try {
+      await changeRun(path, runId, note);
+    } catch (cause) {
+      unsaved.add(answer);
+      return show(path, { error: messageOf(cause) });
     }
+    const latest = keptOf(path).record.runs.find(({ id }) => id === runId);
+    if (!latest?.stopped) return;
+    await stopAgents(atWork).catch((cause) => show(path, { error: messageOf(cause) }));
   };
 
   /**
@@ -388,6 +398,15 @@ async function goOn(path: string, step: Step): Promise<string> {
 interface AtWork {
   name: string;
   sessionId: string;
+}
+
+/** What an agent answered when it started. */
+interface Answer {
+  path: string;
+  runId: string;
+  note: (run: Run) => Run;
+  /** What to stop if the run was stopped meanwhile. */
+  atWork: AtWork[];
 }
 
 const agentsAtWork = (run: Run): AtWork[] =>
