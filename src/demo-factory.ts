@@ -67,7 +67,7 @@ function toSession(one: DemoSession): Session {
   return {
     id: one.id,
     provider: "Claude Code",
-    state: one.next ? "working" : "finished",
+    state: one.next ? "working" : one.limit ? "question" : "finished",
     title: one.title,
     branch: one.branch,
     cwd: one.cwd,

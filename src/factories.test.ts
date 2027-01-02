@@ -400,6 +400,19 @@ it("two Chiyos open continue it once", async () => {
   expect(reply).toHaveBeenCalledOnce();
 });
 
+it("trying again never stops an agent that another Chiyo already put back to work", async () => {
+  const { factory, after } = await limited();
+  await after(2000);
+  const other = await open();
+  await after(70_000);
+  await flush();
+  const { id } = other.control().record.runs[0]!.steps[0]!;
+  expect(statesIn(other.control().record)).toEqual(["A paused"]);
+  await expect(other.control().decide(id, { kind: "retry" })).rejects.toContain("no longer waiting");
+  expect(stop).not.toHaveBeenCalled();
+  expect(statesIn(factory.control().record)).toEqual(["A working"]);
+});
+
 it("does not send anything if it already went on", async () => {
   const { after, stuck } = await limited();
   sessions.mockResolvedValue([{ ...stuck, state: "working" }]);

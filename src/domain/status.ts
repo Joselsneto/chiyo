@@ -15,6 +15,9 @@ import type {
 /** A session with no news for longer than this no longer counts as pending. */
 export const SESSION_RELEVANT_MS = 24 * 60 * 60 * 1000;
 
+/** A session that Chiyo continued takes a moment to look like it. */
+const GOING_ON_MS = 60_000;
+
 const PRIORITY: Record<Status, number> = { waiting: 0, problem: 1, working: 2, idle: 3 };
 
 export function buildBoard(
@@ -28,7 +31,7 @@ export function buildBoard(
   /** Of the project's factory, most recent first. */
   runs: Run[] = [],
 ): ProjectBoard {
-  const sessions = read.map((session) => namedByRun(session, runs));
+  const sessions = read.map((session) => asInRun(session, runs, now));
   const [run] = runs;
   const shown = sessions.filter((session) => !isCovered(session, runs));
   const inRun = shown.filter((session) => run && stepOf(session, run));
@@ -150,7 +153,6 @@ function stepVerdict(
         reason: `Paused by the usage limit until ${timeOfDay(resumesAt ?? 0)}`,
       };
     case "starting":
-      return { status: "working", reason: "Starting" };
     case "working":
       return hasSession ? null : { status: "working", reason: "Starting" };
     default:
@@ -164,11 +166,21 @@ const stepTitle = ({ task, factory }: Run, { agentId }: Step) =>
 const stepOf = (session: Session, { steps }: Run) =>
   steps.find((step) => sessionOf(step, [session]) !== null);
 
-/** What the agent got is long. The title says only who it is and the task. */
-function namedByRun(session: Session, runs: Run[]): Session {
+/**
+ * What the agent got is long. The title says only who it is and the task. And one that just went on
+ * after a usage limit still looks stopped by it, which would call the person for nothing.
+ */
+function asInRun(session: Session, runs: Run[], now: number): Session {
   for (const run of runs) {
     const step = stepOf(session, run);
-    if (step) return { ...session, title: stepTitle(run, step) };
+    if (!step) continue;
+    const isAtWork = step.state === "starting" || step.state === "working";
+    const isGoingOn = isAtWork && session.limit && now - (step.startedAt ?? 0) < GOING_ON_MS;
+    return {
+      ...session,
+      title: stepTitle(run, step),
+      ...(isGoingOn && { state: "working", limit: undefined }),
+    };
   }
   return session;
 }

@@ -217,6 +217,8 @@ export function keepFactories() {
         await stopAgents(atWork);
       },
       async decide(stepId, decision) {
+        // Another Chiyo may have moved it on since.
+        await load(path);
         const run = activeRun(keptOf(path).record);
         if (!run) throw "This run already ended.";
         const step = run.steps.find(({ id }) => id === stepId);

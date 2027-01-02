@@ -74,3 +74,15 @@ it("does not take a project off the board while its agents are at work", async (
   expect(remove).not.toHaveBeenCalled();
   expect(boards.error).toBe("Stop this project's factory first.");
 });
+
+it("goes on after a usage limit without calling the person", async () => {
+  const path = "/example/bike-routes";
+  const states = () => boards.factoryOf(path).record.runs[0]!.steps.map(({ state }) => state);
+  expect(states()).toEqual(["done", "paused"]);
+  expect(itemsOf(path)![0]).toContain("Paused by the usage limit until");
+  const reply = vi.spyOn(backend, "reply");
+  await wait(41 * 60_000 + 10_000);
+  expect(reply).toHaveBeenCalledOnce();
+  const bodies = notify.mock.calls.filter(([{ title }]) => title === "bike-routes").map(([{ body }]) => body);
+  expect(bodies.filter((body) => body.includes("needs your answer"))).toEqual([]);
+});
