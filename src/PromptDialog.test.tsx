@@ -67,6 +67,24 @@ it("keeps the text and shows the reason when it fails", async () => {
   expect(onSent).not.toHaveBeenCalled();
 });
 
+it("Esc does not close it while sending, even with the focus on nothing", async () => {
+  let fail = () => {};
+  send.mockReturnValue(new Promise((_, reject) => (fail = () => reject("Workspace not trusted."))));
+  const pressEsc = () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await type(PROMPT);
+  expect(pressEsc()).toBe(false);
+  sendButton().focus();
+  await act(async () => sendButton().click());
+  expect(pressEsc()).toBe(true);
+  await act(async () => fail());
+  expect(pressEsc()).toBe(false);
+  expect(document.activeElement).toBe(textarea());
+});
+
 it("does not send an empty prompt", async () => {
   expect(sendButton().disabled).toBe(true);
   await type("  \n ");

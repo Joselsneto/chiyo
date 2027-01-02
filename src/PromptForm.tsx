@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -48,13 +49,20 @@ export function usePrompt(key: string, send: (prompt: string) => Promise<void>) 
 
 /**
  * For the dialog around the form: closing while it is being sent would hide whether it worked.
- * A second Esc closes a dialog without asking, unless the key itself is stopped.
+ * A second Esc closes a dialog without asking, unless the key itself is stopped. That is done on the
+ * document because the focus can be on nothing, and then the key never goes through the dialog.
  */
-export function stayOpenWhile(sending: boolean) {
-  return {
-    onCancel: (event: SyntheticEvent) => sending && event.preventDefault(),
-    onKeyDown: (event: KeyboardEvent) => sending && event.key === "Escape" && event.preventDefault(),
-  };
+export function useStayOpenWhile(sending: boolean) {
+  useEffect(() => {
+    if (!sending) return;
+    const stopEsc = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") event.preventDefault();
+    };
+    document.addEventListener("keydown", stopEsc, true);
+    return () => document.removeEventListener("keydown", stopEsc, true);
+  }, [sending]);
+
+  return { onCancel: (event: SyntheticEvent) => sending && event.preventDefault() };
 }
 
 export function PromptForm(props: {
@@ -71,9 +79,12 @@ export function PromptForm(props: {
   const id = useId();
   const canSend = !blocked && !sending && prompt.trim() !== "";
 
-  const onSubmit = (event: FormEvent) => {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (canSend) void submit();
+    if (!canSend) return;
+    // The button is about to be disabled, and the keyboard would be left nowhere.
+    event.currentTarget.querySelector("textarea")?.focus();
+    void submit();
   };
 
   const sendOnCommandEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {

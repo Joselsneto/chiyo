@@ -29,6 +29,13 @@ function add(from: Message["from"], text: string) {
   session = { ...session, lastActivity: session.lastActivity + 1 };
 }
 
+/** Whether the key was stopped. The test environment does not close a dialog by itself. */
+function pressEsc(focused: HTMLElement) {
+  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  focused.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 async function type(text: string) {
   await act(async () => {
     // React only notices a change made through the original setter.
@@ -186,18 +193,26 @@ it("can send again after a prompt that never shows up", async () => {
   expect(sendButton().disabled).toBe(false);
 });
 
-it("Esc does not close it while sending", async () => {
-  reply.mockReturnValue(new Promise(() => {}));
+it("Esc does not close it while sending, wherever the focus is", async () => {
+  let fail = () => {};
+  reply.mockReturnValue(new Promise((_, reject) => (fail = () => reject("It did not work."))));
   await click(button("Open"));
-  const press = () => {
-    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    textarea().dispatchEvent(event);
-    return event.defaultPrevented;
-  };
   await type("go");
-  expect(press()).toBe(false);
+  expect(pressEsc(textarea())).toBe(false);
   await click(sendButton());
-  expect(press()).toBe(true);
+  for (const focused of [textarea(), find("dialog"), document.body]) {
+    expect(pressEsc(focused)).toBe(true);
+  }
+  await act(async () => fail());
+  expect(pressEsc(document.body)).toBe(false);
+});
+
+it("goes on from the field after sending with the button", async () => {
+  await click(button("Open"));
+  await type("go");
+  sendButton().focus();
+  await click(sendButton());
+  expect(document.activeElement).toBe(textarea());
 });
 
 it("can be read when it cannot be continued, and says why", async () => {
