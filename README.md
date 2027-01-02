@@ -61,6 +61,10 @@ A notification tells you when something new starts waiting for you: one per item
 several at once. **Notifications**, at the top, turns them off. The first time, macOS asks whether
 Chiyo may send them.
 
+Under the title is how much is left of each usage limit of your Claude plan, and when it renews. Chiyo asks
+Claude Code for it every 5 minutes while the window is visible, and on **Refresh**. It spends none of the
+limit. Nothing shows up if Claude Code does not say, such as when you use it with an API key.
+
 ## Starting and answering sessions
 
 **New session**, on a project's card, hands what you write to `claude --bg` in that project's

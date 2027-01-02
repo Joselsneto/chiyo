@@ -40,6 +40,27 @@ pub fn stop(home: &Path, id: &str) -> Result<(), String> {
     answer(output).map(|_| ())
 }
 
+/// What is left of the person's plan, in Claude Code's own JSON. It asks Anthropic for it, without a
+/// prompt, so it spends nothing. Neither a session nor the person's hooks and MCP servers are started.
+pub fn read_limits(home: &Path) -> Result<String, String> {
+    let args = [
+        "-p",
+        "--input-format=stream-json",
+        "--output-format=stream-json",
+        "--verbose",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        r#"--settings={"disableAllHooks":true}"#,
+    ];
+    let question = r#"{"type":"control_request","request_id":"limits","request":{"subtype":"get_usage","skip_behaviors":true}}"#;
+    answer(shell::run_with_input(
+        "claude",
+        &args,
+        &format!("{question}\n"),
+        &home.to_string_lossy(),
+    )?)
+}
+
 /// The prompt comes after `--`, so it is text even when it looks like an option.
 fn send(cwd: &str, args: &[&str]) -> Result<String, String> {
     let output = shell::run_as_person("claude", args, cwd).map_err(|error| {

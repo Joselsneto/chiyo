@@ -4,7 +4,14 @@ import * as claudeCode from "./claude-code";
 import * as codex from "./codex";
 import type { LiveSessions, Picked, RawSession } from "./shared";
 
-export { checkChosen, parseChosen, parseLiveSessions, sendReply, START_CHOICES } from "./claude-code";
+export {
+  checkChosen,
+  parseChosen,
+  parseLimits,
+  parseLiveSessions,
+  sendReply,
+  START_CHOICES,
+} from "./claude-code";
 export type { LiveSessions, RawSession };
 
 const PARSERS = { "claude-code": claudeCode.parseSession, codex: codex.parseSession };

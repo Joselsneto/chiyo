@@ -1,7 +1,7 @@
 //! Runs `git`, `gh` and `claude` with a time limit.
 
 use std::{
-    io::{ErrorKind, Read},
+    io::{ErrorKind, Read, Write},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -10,6 +10,7 @@ use std::{
 const TIMEOUT: Duration = Duration::from_secs(20);
 /// Ends the message of a program stopped by the time limit.
 pub const TOO_SLOW: &str = "took too long to respond";
+const QUIET_CLAUDE: &str = "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC";
 const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Output {
@@ -22,21 +23,37 @@ pub fn run(program: &str, args: &[&str], cwd: &str) -> Result<Output, String> {
     run_within(TIMEOUT, program, args, cwd)
 }
 
+/// For a question to `claude`, read from its input. Without `QUIET_CLAUDE`, because with it the answer
+/// is an old one that it kept, often incomplete.
+pub fn run_with_input(
+    program: &str,
+    args: &[&str],
+    input: &str,
+    cwd: &str,
+) -> Result<Output, String> {
+    wait(limited(program, args, cwd), program, TIMEOUT, Some(input))
+}
+
 pub fn run_within(
     timeout: Duration,
     program: &str,
     args: &[&str],
     cwd: &str,
 ) -> Result<Output, String> {
+    let mut command = limited(program, args, cwd);
+    command.env(QUIET_CLAUDE, "1");
+    wait(command, program, timeout, None)
+}
+
+fn limited(program: &str, args: &[&str], cwd: &str) -> Command {
     let mut command = Command::new(program);
     command
         .args(args)
         .current_dir(cwd)
         .env("PATH", full_path())
         .env("GH_PROMPT_DISABLED", "1")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
-    wait(command, program, timeout)
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    command
 }
 
 /// Runs a program as if the person had typed it in their terminal. What it starts keeps running
@@ -46,7 +63,7 @@ pub fn run_as_person(program: &str, args: &[&str], cwd: &str) -> Result<Output, 
     let path = terminal_path().map_or_else(full_path, |path| format!("{path}:{}", full_path()));
     let mut command = Command::new(program);
     command.args(args).current_dir(cwd).env("PATH", path);
-    wait(command, program, TIMEOUT)
+    wait(command, program, TIMEOUT, None)
 }
 
 /// Asks the person's shell, because it is the one that reads files like `.zshrc`.
@@ -62,9 +79,15 @@ fn terminal_path() -> Option<String> {
         .map(str::to_string)
 }
 
-fn wait(mut command: Command, program: &str, timeout: Duration) -> Result<Output, String> {
+/// The input has to be short: a program that does not read a long one would never be stopped.
+fn wait(
+    mut command: Command,
+    program: &str,
+    timeout: Duration,
+    input: Option<&str>,
+) -> Result<Output, String> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(input.map_or_else(Stdio::null, |_| Stdio::piped()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -74,6 +97,11 @@ fn wait(mut command: Command, program: &str, timeout: Duration) -> Result<Output
             }
             _ => format!("Could not run {program}: {e}"),
         })?;
+
+    if let (Some(mut stdin), Some(input)) = (child.stdin.take(), input) {
+        // A program that ended without reading it has its own way to say why.
+        let _ = stdin.write_all(input.as_bytes());
+    }
 
     // Read in parallel: a large output would fill the pipe and hang the process.
     let stdout = drain(child.stdout.take());
@@ -124,6 +152,23 @@ mod tests {
         let text = "x".repeat(4 * 1024 * 1024);
         let error = run("printf", &["%s", &text], "/").err().unwrap();
         assert!(error.starts_with("The text is too long"), "{error}");
+    }
+
+    #[test]
+    fn hands_over_the_input_and_ends_it() {
+        let output = run_with_input("cat", &[], "one line\n", "/").unwrap();
+        assert_eq!(output.stdout, "one line\n");
+    }
+
+    #[test]
+    fn only_a_question_lets_claude_use_the_network_freely() {
+        let print = format!("echo ${{{QUIET_CLAUDE}-unset}}");
+        let quiet = run("sh", &["-c", &print], "/").unwrap();
+        let question = run_with_input("sh", &[], &print, "/").unwrap();
+        assert_eq!(
+            (quiet.stdout.trim(), question.stdout.trim()),
+            ("1", "unset")
+        );
     }
 
     #[test]

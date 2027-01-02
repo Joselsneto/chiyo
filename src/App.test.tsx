@@ -139,3 +139,36 @@ it("says on a project's card what started by itself, and what did not", async ()
   await act(() => vi.advanceTimersByTimeAsync(95_000));
   expect(card("plant-catalog").textContent).toMatch(/Started by itself \(.+\): Look for small upkeep/);
 });
+
+it("shows what is left of the usage limits, and reads it less often than the board", async () => {
+  const shown = () => document.querySelector(".limits")?.textContent ?? null;
+  expect(shown()).toMatch(/^Claude Code5 hours62% left, renews .*\d\d:\d\dWeek18% left, renews .+$/);
+  expect(document.querySelector(".limits .low")!.textContent).toContain("Week");
+
+  const limit = { name: "Week", percentLeft: 90, renewsAt: Date.now() + 8 * 60_000 };
+  const limits = vi.spyOn(backend, "limits").mockResolvedValue([limit]);
+  await act(() => vi.advanceTimersByTimeAsync(4 * 60_000));
+  expect(limits).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(70_000));
+  expect(limits).toHaveBeenCalledOnce();
+  expect(shown()).toContain("90% left");
+
+  // Renewed, and not read again yet.
+  await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+  expect(limits).toHaveBeenCalledOnce();
+  expect(shown()).toBeNull();
+
+  limits.mockResolvedValue([{ ...limit, percentLeft: 100, renewsAt: null }]);
+  await click(button("Refresh"));
+  expect(shown()).toBe("Claude CodeWeek100% left");
+});
+
+it("does not ask for the usage limits while nobody sees the window", async () => {
+  const limits = vi.spyOn(backend, "limits");
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  await act(() => vi.advanceTimersByTimeAsync(20 * 60_000));
+  expect(limits).not.toHaveBeenCalled();
+  visibility.mockReturnValue("visible");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expect(limits).toHaveBeenCalledOnce();
+});
