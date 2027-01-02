@@ -170,6 +170,27 @@ export function keepFactories() {
     }
   };
 
+  /** The person may have answered the agent a moment ago. Only what they saw moves on. */
+  const checkAsSeen = async (path: string, run: Run, step: Step) => {
+    const now = Date.now();
+    const live = await backend.liveSessions();
+    const keep = step.sessionId ? [step.sessionId] : [];
+    const sessions = live && (await backend.sessions(path, now, live, keep).catch(() => null));
+    const seen = sessions && (await look(step, sessions));
+    if (!seen) throw "Could not check if it went back to work. Nothing moved on. Try again in a moment.";
+    await changeRun(path, run.id, (latest) => advance(latest, [seen], now));
+    const { session, last } = seen;
+    const hasNews = session !== null && session.lastActivity > (step.endedAt ?? 0);
+    // Its answer takes a moment to reach the file, and until then the old one is still there.
+    if ((session && session.state !== "finished") || (hasNews && !last?.endsTurn)) {
+      throw "It went back to work. Pass it on when it ends.";
+    }
+    const latest = keptOf(path).record.runs.find(({ id }) => id === run.id);
+    if (latest?.steps.find(({ id }) => id === step.id)?.result !== step.result) {
+      throw "It has a new result. Look at it before you pass it on.";
+    }
+  };
+
   const control = (path: string): FactoryControl => {
     const { record, error } = keptOf(path);
     return {
@@ -202,6 +223,9 @@ export function keepFactories() {
         // What looks stopped may not be, and two agents must not do the same step.
         if (decision.kind === "retry" && step?.sessionId && isWaitingForPerson(step)) {
           await stopAgents([{ name: agentOf(run, step).name, sessionId: step.sessionId }]);
+        }
+        if (decision.kind === "pass" && (step?.state === "approval" || step?.state === "choice")) {
+          await checkAsSeen(path, run, step);
         }
         await changeRun(path, run.id, (latest) => decide(latest, stepId, decision, Date.now()));
       },
