@@ -283,6 +283,16 @@ it("does not lose a change that could not be saved", async () => {
   expect(field<HTMLTextAreaElement>("What it does").value).toBe("Build it well.");
 });
 
+it("shows what another Chiyo changed after this one saved, and builds on it", async () => {
+  await open(withLine());
+  await press(machine("Planner"), "ArrowDown");
+  const elsewhere = drawn("Scout>Writer");
+  await act(async () => update({ ...record, factory: elsewhere }));
+  expect(names()).toEqual(["Scout", "Writer"]);
+  await press(machine("Scout"), "ArrowDown");
+  expect(saved().agents.map(({ name, y }) => `${name} ${y}`)).toEqual(["Scout 1", "Writer 0"]);
+});
+
 it("approves a result only once, and says where it goes", async () => {
   await open(running({ agentId: "Planner", state: "approval", result: "The plan" }));
   expect(sign()).toBe("Look at the result");

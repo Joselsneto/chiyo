@@ -28,7 +28,10 @@ export function useFactoryEditor(path: string, control: FactoryControl) {
         throw cause;
       }
       setError(null);
-      if (unsaved.get(path) === next) unsaved.delete(path);
+      if (unsaved.get(path) !== next) return;
+      unsaved.delete(path);
+      // From here on it comes from the record, which another Chiyo can change too.
+      setEdited(null);
     });
     queue.current = saving.catch(() => {});
     return saving;
