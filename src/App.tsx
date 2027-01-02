@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { backend, isDemo } from "./backend";
 import type { Item, Project, ProjectBoard, Reply, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
@@ -32,6 +32,11 @@ export function App() {
     setPrompting(next);
   };
   const waiting = waitingItems(boards);
+
+  const waitingCount = waiting.length;
+  useEffect(() => {
+    void backend.showWaitingCount(waitingCount);
+  }, [waitingCount]);
 
   return (
     <main>

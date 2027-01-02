@@ -5,9 +5,15 @@ import { buildBoard, sortBoards } from "./domain/status";
 import type { Project, ProjectBoard, PullRequest, Session } from "./domain/types";
 import type { LiveSessions } from "./providers";
 
-const SESSIONS_EVERY_MS = 5_000;
-/** GitHub limits calls per hour, so PRs are read less often. */
-const PULL_REQUESTS_EVERY_MS = 60_000;
+/**
+ * GitHub limits calls per hour, so PRs are read less often.
+ * When nobody can see the window everything is, to save battery.
+ */
+const EVERY_MS = {
+  visible: { sessions: 5_000, pullRequests: 60_000 },
+  hidden: { sessions: 30_000, pullRequests: 120_000 },
+};
+const every = () => EVERY_MS[document.visibilityState];
 
 interface Reading {
   sessions: Session[];
@@ -61,9 +67,18 @@ export function useBoards() {
 
   useEffect(() => {
     if (!projects) return;
-    void refresh(projects);
-    const timer = setInterval(() => void refresh(projects), SESSIONS_EVERY_MS);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      clearInterval(timer);
+      void refresh(projects);
+      timer = setInterval(() => void refresh(projects), every().sessions);
+    };
+    start();
+    document.addEventListener("visibilitychange", start);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", start);
+    };
   }, [projects, refresh]);
 
   const boards: ProjectBoard[] = sortBoards(
@@ -102,7 +117,7 @@ async function readProject(
   force: boolean,
 ): Promise<Reading> {
   const sessions = await backend.sessions(path, now, live).catch(() => previous?.sessions ?? []);
-  const isFresh = previous && now - previous.pullRequestsReadAt < PULL_REQUESTS_EVERY_MS;
+  const isFresh = previous && now - previous.pullRequestsReadAt < every().pullRequests;
   if (isFresh && !force) return { ...previous, sessions };
 
   try {

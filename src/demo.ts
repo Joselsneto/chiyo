@@ -115,6 +115,7 @@ export const demoBackend: Backend = {
     }));
   },
   openUrl: async (url) => void window.open(url, "_blank", "noopener"),
+  showWaitingCount: async () => {},
   loadDismissed: () => ({}),
   saveDismissed: () => {},
 };

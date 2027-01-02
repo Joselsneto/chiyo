@@ -40,6 +40,9 @@ leaves behind. `scripts/verified.sh <PR> <commit>` adds both, and works in any r
 
 **Dismiss** takes a session you have already seen off the board until it has new activity.
 
+On macOS, the menu bar shows how many items are waiting for you. Closing the window keeps Chiyo there,
+reading less often: click the icon to open it again, or right-click it to quit.
+
 ## Starting and answering sessions
 
 **New session**, on a project's card, hands what you write to `claude --bg` in that project's
