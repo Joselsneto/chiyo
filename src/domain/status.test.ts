@@ -177,6 +177,11 @@ describe("a factory's run on the board", () => {
     ]);
   });
 
+  it("an agent that did not start at the ceiling did not fail", () => {
+    const { items } = board([], runOf(["failed", null, { atCeiling: true }]));
+    expect(items).toMatchObject([{ status: "waiting", reason: "Asks if this run should go on" }]);
+  });
+
   it("sessions whose result moved on stay quiet, and the others do not", () => {
     const run = runOf(["done", "s1"], ["working", "s2"]);
     const own = session({ id: "mine", state: "finished", lastActivity: NOW - 9 * MINUTE });

@@ -29,6 +29,9 @@ const BLIND_MS = 60_000;
 const BLIND =
   "Chiyo cannot tell what the agents are doing, so this run is waiting. Check that `claude agents --json` works in the terminal.";
 
+/** The largest real session, of 368 MB, took 0.24 s. This is enough even on a slow disk. */
+const TOKENS_MS = 5_000;
+
 /** Older runs are forgotten, to keep the file small. Their sessions stay where they are. */
 const MAX_RUNS = 10;
 
@@ -314,12 +317,17 @@ async function look(step: Step, sessions: Session[]): Promise<Seen | null> {
 
 /**
  * Also what it spent, if there is a result to take. That goes through the session's whole files, and
- * the run goes on all the same without it.
+ * the run goes on all the same without it, or if it takes too long.
  */
 async function lookAtResult(step: Step, sessions: Session[]): Promise<Seen | null> {
   const seen = await look(step, sessions);
   if (!seen?.session || !seen.last?.endsTurn) return seen;
-  const tokens = await backend.tokens(seen.session.transcript).catch(() => null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tokens = await Promise.race([
+    backend.tokens(seen.session.transcript).catch(() => null),
+    new Promise<null>((resolve) => (timer = setTimeout(resolve, TOKENS_MS, null))),
+  ]);
+  clearTimeout(timer);
   return { ...seen, tokens: tokens ?? undefined };
 }
 

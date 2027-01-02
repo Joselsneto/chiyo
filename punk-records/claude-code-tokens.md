@@ -13,6 +13,7 @@ Checked in 269 real sessions and the 230 files of their subagents, on versions u
 - **The summary of a long conversation is a call too**, and is in neither. Since about 2.1.345 it is in
   `<session>/subagents/model-calls/calls.jsonl.record`: `attachment.sent`, and then `attachment.came`
   with the `requestId` and the usage. Before, the only sign of it is a `compact_boundary` line.
+- All the lines of these files, 300,000 of them, were complete. One that is not JSON was cut.
 - A session can have all of this far from its end, so the last lines of the file never give a total.
   Picking a few fields from all the lines in Rust took 0.2 s for the largest one (368 MB) and 2 ms for
   the median. Delivering the lines themselves would freeze the screen: see `tauri.md`.
