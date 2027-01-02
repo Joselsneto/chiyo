@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { backend, isDemo } from "./backend";
 import { CopyCommand } from "./CopyCommand";
 import type { Item, Project, ProjectBoard, Session, Status } from "./domain/types";
 import { waitingItems } from "./domain/status";
 import { timeAgo } from "./domain/time";
+import { FactoryPage } from "./FactoryPage";
 import { PromptDialog, type Prompting } from "./PromptDialog";
 import type { LiveSessions } from "./providers";
 import { SessionDialog } from "./SessionDialog";
@@ -29,9 +30,19 @@ export function App() {
     addProject,
     removeProject,
     dismissSession,
+    factoryOf,
     notifies,
     toggleNotifications,
   } = useBoards();
+  const [factoryAt, setFactoryAt] = useState<{ path: string; agentId: string | null } | null>(null);
+  const factoryBoard = boards.find(({ project }) => project.path === factoryAt?.path);
+  const keepPlace = usePlaceOnBoard(factoryBoard?.project.path);
+  const openFactory = (path: string, stepId?: string) => {
+    keepPlace();
+    const step = factoryOf(path).record.runs[0]?.steps.find(({ id }) => id === stepId);
+    setSent(false);
+    setFactoryAt({ path, agentId: step?.agentId ?? null });
+  };
   const [prompting, setPrompting] = useState<Prompting | null>(null);
   const [sent, setSent] = useState(false);
   const openPrompt = (next: Prompting) => {
@@ -54,7 +65,7 @@ export function App() {
 
   return (
     <main>
-      <header>
+      <header hidden={factoryBoard !== undefined}>
         <h1>Chiyo</h1>
         {isDemo && <span className="demo">sample data</span>}
         <div className="actions">
@@ -109,13 +120,29 @@ export function App() {
         />
       )}
 
+      {factoryBoard && factoryAt && (
+        <FactoryPage
+          key={factoryAt.path}
+          board={factoryBoard}
+          control={factoryOf(factoryAt.path)}
+          live={live}
+          now={now}
+          agentId={factoryAt.agentId}
+          onBack={() => setFactoryAt(null)}
+          onOpen={setOpened}
+          onRead={updateOpened}
+          onNewSession={() => openPrompt(newSessionIn(factoryBoard.project))}
+        />
+      )}
+
       {isEmpty ? (
         <section className="empty">
           <h2>No projects yet</h2>
           <p>Add a project's folder to see its agents and PRs here.</p>
         </section>
       ) : (
-        <>
+        // Still there behind a project's page, so that going back finds it as it was.
+        <div hidden={factoryBoard !== undefined}>
           <section aria-labelledby="waiting-title">
             <h2 id="waiting-title">
               {waiting.length > 0 ? `Waiting for you: ${waiting.length}` : "Nothing waiting for you"}
@@ -128,11 +155,16 @@ export function App() {
                       <span className="project-name">{project.name}</span>
                       <strong>{item.title}</strong>
                       <span className="reason">
-                        {item.reason}, {timeAgo(item.since, now)}
+                        {item.reason.replace(/\.$/, "")}, {timeAgo(item.since, now)}
                         {whereToAnswer(item)}
                       </span>
                     </div>
-                    <ItemAction item={item} onDismiss={dismissSession} onOpen={setOpened} />
+                    <ItemAction
+                      item={item}
+                      onDismiss={dismissSession}
+                      onOpen={setOpened}
+                      onOpenFactory={(stepId) => openFactory(project.path, stepId)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -151,16 +183,34 @@ export function App() {
                   now={now}
                   onOpen={setOpened}
                   onRead={updateOpened}
+                  onOpenFactory={(stepId) => openFactory(board.project.path, stepId)}
                   onNewSession={() => openPrompt(newSessionIn(board.project))}
                   onRemove={() => void removeProject(board.project.path)}
                 />
               ))}
             </ul>
           </section>
-        </>
+        </div>
       )}
     </main>
   );
+}
+
+const factoryButtonId = (path: string) => `factory ${path}`;
+
+/** Finds the board where it was left. Call the result before opening a project's factory. */
+function usePlaceOnBoard(factoryPath: string | undefined): () => void {
+  const top = useRef(0);
+  const last = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    // It returns a promise in some browsers, which an effect must not do.
+    window.scrollTo?.(0, factoryPath ? 0 : top.current);
+    if (!factoryPath && last.current) {
+      document.getElementById(factoryButtonId(last.current))?.focus({ preventScroll: true });
+    }
+    last.current = factoryPath;
+  }, [factoryPath]);
+  return () => void (top.current = window.scrollY);
 }
 
 function newSessionIn({ name, path }: Project): Prompting {
@@ -185,16 +235,18 @@ function ProjectCard(props: {
   now: number;
   onOpen: (session: Session) => void;
   onRead: (sessions: Session[]) => void;
+  /** With a step, at the agent that did it. */
+  onOpenFactory: (stepId?: string) => void;
   onNewSession: () => void;
   onRemove: () => void;
 }) {
-  const { board, live, now, onOpen, onRead, onNewSession, onRemove } = props;
+  const { board, live, now, onOpen, onRead, onOpenFactory, onNewSession, onRemove } = props;
   const { project, status, lastActivity, githubNotice } = board;
   const [expanded, setExpanded] = useState(false);
   const historyId = useId();
   // Expanded, the card lists every session below, so here they would show up twice.
   const items = expanded
-    ? board.items.filter((item) => item.action.kind === "open")
+    ? board.items.filter((item) => item.action.kind !== "resume")
     : board.items;
   return (
     <li className="card" data-status={status}>
@@ -215,7 +267,7 @@ function ProjectCard(props: {
         <ul className="items">
           {items.map((item) => (
             <li key={item.id} data-status={item.status}>
-              <ItemTitle item={item} onOpen={onOpen} />
+              <ItemTitle item={item} onOpen={onOpen} onOpenFactory={onOpenFactory} />
               <span className="reason">{item.reason}</span>
             </li>
           ))}
@@ -234,6 +286,15 @@ function ProjectCard(props: {
       )}
       <footer>
         <span>{lastActivity ? timeAgo(lastActivity, now) : "No recent activity"}</span>
+        <button
+          type="button"
+          className="quiet"
+          id={factoryButtonId(project.path)}
+          aria-label={`Factory of ${project.name}`}
+          onClick={() => onOpenFactory()}
+        >
+          Factory
+        </button>
         <button
           type="button"
           className="quiet"
@@ -256,29 +317,39 @@ function ProjectCard(props: {
   );
 }
 
-function ItemTitle({ item, onOpen }: { item: Item; onOpen: (session: Session) => void }) {
+function ItemTitle(props: {
+  item: Item;
+  onOpen: (session: Session) => void;
+  onOpenFactory: (stepId: string) => void;
+}) {
+  const { item, onOpen, onOpenFactory } = props;
   const { action, title } = item;
-  if (action.kind === "factory") return <span className="item-title">{title}</span>;
-  const isSession = action.kind === "resume";
+  const open = () => {
+    if (action.kind === "open") void backend.openUrl(action.url);
+    else if (action.kind === "resume") onOpen(action.session);
+    else onOpenFactory(action.stepId);
+  };
   return (
-    <button
-      type="button"
-      className="item-title link"
-      title={isSession ? "Open the conversation" : "Open the PR in the browser"}
-      onClick={() => (isSession ? onOpen(action.session) : void backend.openUrl(action.url))}
-    >
+    <button type="button" className="item-title link" title={TITLE_HINT[action.kind]} onClick={open}>
       {title}
     </button>
   );
 }
 
+const TITLE_HINT: Record<Item["action"]["kind"], string> = {
+  open: "Open the PR in the browser",
+  resume: "Open the conversation",
+  factory: "Open the factory",
+};
+
 function ItemAction(props: {
   item: Item;
   onDismiss: (session: Session) => void;
   onOpen: (session: Session) => void;
+  onOpenFactory: (stepId: string) => void;
 }) {
-  const { onDismiss, onOpen } = props;
-  const { action } = props.item;
+  const { onDismiss, onOpen, onOpenFactory } = props;
+  const { action, title } = props.item;
   if (action.kind === "open") {
     return (
       <button type="button" onClick={() => void backend.openUrl(action.url)}>
@@ -286,7 +357,13 @@ function ItemAction(props: {
       </button>
     );
   }
-  if (action.kind === "factory") return null;
+  if (action.kind === "factory") {
+    return (
+      <button type="button" aria-label={`Open ${title}`} onClick={() => onOpenFactory(action.stepId)}>
+        Open
+      </button>
+    );
+  }
   const { session } = action;
   return (
     <>

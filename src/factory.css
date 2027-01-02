@@ -1,0 +1,933 @@
+/*
+ * The factory. Each machine is a puppet: strings from a control bar, like the one the projects hang
+ * from, move its arms.
+ */
+:root {
+  --floor: light-dark(#efeef2, #17161c);
+  --top: light-dark(#ffffff, #302e39);
+  --front: light-dark(#f8f7fa, #25242d);
+  --steel: light-dark(#bcbac6, #4b4857);
+  --bed: light-dark(#d8d6de, #2b2934);
+  --roller: light-dark(#c0bec9, #413e4c);
+  --wood: light-dark(#6b6676, #a5a0b2);
+  --lid: light-dark(#dcb988, #c69a62);
+  --side: light-dark(#c39a63, #9a7142);
+  --twine: light-dark(#7c5526, #523616);
+}
+
+.floor-view {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: auto;
+}
+
+.floor {
+  position: relative;
+  transform-origin: 0 0;
+  background: var(--floor);
+  user-select: none;
+}
+
+.belts,
+.signs,
+.signs svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+.signs,
+.signs svg {
+  pointer-events: none;
+}
+
+.belts path {
+  fill: none;
+}
+
+/* Where a belt passes over another one. */
+.belts .gap {
+  stroke: var(--floor);
+  stroke-width: 28;
+}
+
+.belts .skirt {
+  stroke: var(--steel);
+  stroke-width: 20;
+  transform: translateY(4px);
+}
+
+.belts .rail {
+  stroke: var(--steel);
+  stroke-width: 20;
+}
+
+.belts .bed {
+  stroke: var(--bed);
+  stroke-width: 17;
+}
+
+.belts .rollers,
+.machine .rollers {
+  stroke: var(--roller);
+  stroke-width: 17;
+  stroke-dasharray: 2 6;
+}
+
+.belts .arrow {
+  stroke: var(--muted);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.belts .rail[data-used] {
+  stroke: var(--wood);
+}
+
+.belts .arrow[data-used] {
+  stroke: var(--text);
+}
+
+.belts .press {
+  stroke: transparent;
+  stroke-width: 24;
+  cursor: pointer;
+}
+
+/* Only the belt with a box on it runs, and only until the box arrives. */
+.belts .rollers[data-moving] {
+  animation: roll 1.6s linear;
+}
+
+@keyframes roll {
+  from {
+    stroke-dashoffset: 96;
+  }
+}
+
+.travels {
+  offset-rotate: 0deg;
+  offset-distance: 100%;
+  visibility: hidden;
+  animation: travel 1.6s ease-in-out;
+}
+
+@keyframes travel {
+  from {
+    offset-distance: 0%;
+    visibility: visible;
+  }
+  to {
+    offset-distance: 100%;
+    visibility: visible;
+  }
+}
+
+/* The box is not on the bench before it arrives. */
+.machine[data-expects] .box {
+  animation: arrive 1.6s;
+}
+
+@keyframes arrive {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+
+.box .lid {
+  fill: var(--lid);
+}
+
+.box .side {
+  fill: var(--side);
+}
+
+.box .twine {
+  stroke: var(--twine);
+  stroke-width: 1.5;
+}
+
+.signs span {
+  position: absolute;
+  pointer-events: auto;
+  height: 22px;
+  padding: 0 7px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--steel);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.signs .pulled {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+/* Painted on the floor, like the edge of a real dock. */
+.dock {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 6px;
+  border: 0 solid var(--line);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.dock[data-side="in"] {
+  border-right-width: 1px;
+}
+
+.dock[data-side="out"] {
+  border-left-width: 1px;
+}
+
+.dock::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: repeating-linear-gradient(135deg, var(--steel) 0 6px, transparent 6px 12px);
+}
+
+.dock[data-side="in"]::after {
+  right: 0;
+}
+
+.dock[data-side="out"]::after {
+  left: 0;
+}
+
+.dock[data-target] {
+  color: var(--text);
+  background: var(--bed);
+}
+
+/* What came in, or went out, when there is room for it. */
+.dock p {
+  display: -webkit-box;
+  align-self: stretch;
+  margin: 14px 8px auto;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--text);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 9;
+}
+
+.cell {
+  position: absolute;
+  width: 152px;
+  height: 184px;
+  border: 2px dashed var(--steel);
+  border-radius: 8px;
+}
+
+.machine {
+  --tone: var(--idle);
+  --pull: var(--steel);
+  position: absolute;
+  width: 152px;
+  height: 184px;
+  /* Its sign and its exit stick out. */
+  scroll-margin: 0 20px;
+}
+
+.machine[data-status="idle"] {
+  --wood: var(--idle);
+}
+
+.machine[data-status="waiting"] {
+  --tone: var(--waiting);
+  --pull: var(--tone);
+}
+
+.machine[data-status="problem"] {
+  --tone: var(--problem);
+  --pull: var(--tone);
+}
+
+.machine[data-status="working"] {
+  --tone: var(--working);
+  --pull: var(--tone);
+}
+
+.machine[data-held] {
+  z-index: 1;
+  opacity: 0.85;
+}
+
+.machine .body {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  background: none;
+}
+
+.floor[data-dragging] .body {
+  cursor: grabbing;
+}
+
+.machine .body:focus-visible {
+  outline-offset: 4px;
+}
+
+.machine .art {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.machine .shade {
+  fill: var(--steel);
+}
+
+.machine .top {
+  fill: var(--top);
+  stroke: var(--steel);
+}
+
+.machine .front {
+  fill: var(--front);
+  stroke: var(--steel);
+}
+
+.machine[data-selected] :is(.top, .front),
+.machine[data-target] :is(.top, .front) {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.machine .bed {
+  fill: var(--bed);
+}
+
+.machine .rollers {
+  fill: none;
+}
+
+.machine .gate {
+  stroke: var(--tone);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.bar,
+.arm,
+.string {
+  fill: none;
+}
+
+.bar path {
+  stroke: var(--wood);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.bar circle {
+  fill: var(--floor);
+}
+
+.string {
+  stroke: var(--pull);
+  stroke-width: 1.5;
+}
+
+.string.cut {
+  display: none;
+}
+
+.arm path {
+  stroke: var(--wood);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arm .hand {
+  stroke-width: 8;
+}
+
+.arm circle {
+  fill: var(--top);
+  stroke: var(--wood);
+  stroke-width: 2;
+}
+
+.lamp circle {
+  fill: var(--top);
+  stroke: var(--tone);
+  stroke-width: 2;
+}
+
+.lamp .mark {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.machine:is([data-status="waiting"], [data-status="problem"], [data-status="working"]) .lamp circle {
+  fill: var(--tone);
+}
+
+.machine:is([data-status="waiting"], [data-status="problem"], [data-status="working"]) .lamp .mark {
+  stroke: var(--surface);
+}
+
+.plate {
+  position: absolute;
+  top: 120px;
+  left: 12px;
+  right: 12px;
+  display: grid;
+  align-content: start;
+  max-height: 56px;
+  line-height: 1.3;
+  overflow: hidden;
+}
+
+.plate > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plate strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Who it waits for can take a second line, over the model. */
+.plate .label {
+  display: -webkit-box;
+  font-size: 13px;
+  color: var(--tone);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.machine[data-status="idle"] .label,
+.plate .detail {
+  color: var(--muted);
+}
+
+.plate .detail {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Held up by the strings, in front of the arms. */
+.machine .sign {
+  position: absolute;
+  top: 38px;
+  left: -6px;
+  right: -6px;
+  padding: 5px 4px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--surface);
+  background: var(--tone);
+}
+
+/* With a string cut, the sign hangs from the other one. */
+.machine[data-status="problem"] .sign {
+  transform: rotate(-5deg);
+  transform-origin: 75% 0;
+}
+
+.machine[data-status="problem"] .left .string {
+  display: none;
+}
+
+.machine[data-status="problem"] .left .string.cut {
+  display: inline;
+}
+
+.machine .exit {
+  position: absolute;
+  top: 88px;
+  right: -12px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--steel);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.machine .exit::before,
+.machine .exit::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 5px;
+  width: 10px;
+  height: 2px;
+  background: var(--muted);
+}
+
+.machine .exit::after {
+  transform: rotate(90deg);
+}
+
+/* The bar tilts, and each hand goes up and down by exactly as much as its end of the bar. */
+.machine[data-status="working"] .bar {
+  transform-origin: 76px 22px;
+  animation: tilt 1.1s ease-in-out infinite alternate;
+}
+
+.machine[data-status="working"] .string {
+  animation: lift 1.1s ease-in-out infinite alternate;
+}
+
+.machine[data-status="working"] .arm {
+  transform-origin: 20px 90px;
+  animation: knock 1.1s ease-in-out infinite alternate;
+}
+
+.machine[data-status="working"] .right :is(.string, .arm) {
+  animation-direction: alternate-reverse;
+}
+
+@keyframes tilt {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes lift {
+  from {
+    transform: translateY(4px);
+  }
+  to {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes knock {
+  from {
+    transform: rotate(8deg);
+  }
+  to {
+    transform: rotate(-8deg);
+  }
+}
+
+.floor[data-still] * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floor * {
+    animation: none !important;
+  }
+}
+
+/* The page around the floor. */
+main:has(.factory) {
+  max-width: 1480px;
+}
+
+.factory .notice {
+  margin-top: 16px;
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.offer .error {
+  margin: 0;
+}
+
+.nothing {
+  padding: 56px 24px;
+  border: 1px dashed var(--steel);
+  border-radius: 12px;
+  text-align: center;
+  background: var(--floor);
+}
+
+.nothing h2 {
+  margin: 0 0 6px;
+}
+
+.nothing p {
+  max-width: 520px;
+  margin: 0 auto 20px;
+}
+
+.nothing .actions {
+  justify-content: center;
+}
+
+.run {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 20px 0 -6px;
+}
+
+/* The button next to the field, because what matters comes below. */
+.run form {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr auto;
+  gap: 8px 12px;
+}
+
+.run form > label {
+  margin: 0;
+}
+
+.run form > :is(label, .error) {
+  grid-column: 1 / -1;
+}
+
+.run form > .error {
+  grid-row: 3;
+  margin: 0;
+}
+
+.run form .actions {
+  flex-direction: column;
+  max-width: 220px;
+  margin: 0;
+}
+
+.run:has(.last) {
+  flex-wrap: wrap;
+}
+
+.run .last {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px 14px;
+  overflow-wrap: anywhere;
+}
+
+.run .now {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.now [data-status] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 17px;
+  color: var(--tone);
+}
+
+.now [data-status] button {
+  font-size: 15px;
+}
+
+.task {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.now .task {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.workshop {
+  display: flex;
+  margin-top: 20px;
+  align-items: start;
+  gap: 16px;
+}
+
+.workshop > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel {
+  flex-shrink: 0;
+  width: 340px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.panel:focus-visible {
+  outline: none;
+}
+
+.panel[data-status="idle"] .status {
+  color: var(--muted);
+}
+
+.panel h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.panel .heading {
+  gap: 8px;
+}
+
+.panel > section {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.panel > section > button {
+  justify-self: start;
+}
+
+.panel .error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.panel .choices label,
+.panel label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel :is(textarea, input, select) {
+  color: var(--text);
+}
+
+.panel form .actions {
+  margin-top: 10px;
+}
+
+.panel .settings h3 {
+  margin-top: 8px;
+}
+
+.instructions {
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decisions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.decisions button {
+  flex-shrink: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.decisions:empty {
+  display: none;
+}
+
+.result {
+  max-height: 320px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--bg);
+  overflow: auto;
+}
+
+.result:focus-visible {
+  outline: 2px solid var(--waiting);
+  outline-offset: 2px;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.deliveries {
+  display: grid;
+  gap: 12px;
+}
+
+.deliveries li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.deliveries :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 6px 8px;
+}
+
+.deliveries select,
+.panel select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--surface);
+}
+
+.deliveries button {
+  grid-column: 2;
+  justify-self: end;
+  padding: 2px 0;
+  font-size: 14px;
+}
+
+.panel button.remove {
+  padding: 2px 0;
+  color: var(--problem);
+}
+
+.beside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  align-items: start;
+  gap: 0 32px;
+}
+
+.beside > section {
+  min-width: 0;
+}
+
+.beside .items:empty {
+  display: none;
+}
+
+.beside > section > button {
+  margin-top: 16px;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li,
+.now {
+  overflow-wrap: anywhere;
+}
+
+.steps li > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.steps button {
+  margin-left: auto;
+}
+
+.steps summary {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.earlier {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.factory .history {
+  max-height: none;
+}
+
+@media (max-width: 900px) {
+  .workshop {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The panel goes between the floor and the rest. */
+  .workshop > div {
+    display: contents;
+  }
+
+  .beside {
+    order: 1;
+  }
+
+  .panel {
+    width: auto;
+  }
+}

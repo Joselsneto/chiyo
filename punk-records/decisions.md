@@ -23,3 +23,6 @@
   the card there is only the width of a column. It also replaced the form for replies.
 - **"Verified" is a label plus a commit status:** the label alone outlives new commits, and GitHub
   does not say reliably when a commit was pushed. A commit status belongs to one commit.
+- **The factory floor is drawn with SVG and CSS, without a graph library:** the ones that exist draw
+  boxes and lines to edit, and a floor at work needs machines, belts and boxes that move. Only what is
+  moving is animated, and nothing is when the page is hidden, so that an idle floor costs nothing.

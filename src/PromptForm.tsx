@@ -71,10 +71,12 @@ export function PromptForm(props: {
   rows: number;
   /** It can be written, but not sent yet. */
   blocked?: boolean;
+  /** What the button that sends says. */
+  action?: string;
   /** More buttons, before the one that sends. */
   children?: ReactNode;
 }) {
-  const { hint, rows, blocked = false, children } = props;
+  const { hint, rows, blocked = false, action = "Send", children } = props;
   const { prompt, write, submit, sending, error } = props.prompt;
   const id = useId();
   const canSend = !blocked && !sending && prompt.trim() !== "";
@@ -114,7 +116,7 @@ export function PromptForm(props: {
       <div className="actions">
         {children}
         <button type="submit" disabled={!canSend}>
-          {sending ? "Sending…" : "Send"}
+          {sending ? "Sending…" : action}
         </button>
       </div>
     </form>
