@@ -312,6 +312,28 @@ it("approves a result only once, and says where it goes", async () => {
   expect(decide.mock.calls).toEqual([["s0", { kind: "pass", outcome: null }]]);
 });
 
+it("shows the new result, and why nothing moved on, when it changed under the click", async () => {
+  await open(running({ agentId: "Planner", state: "approval", result: "The plan" }));
+  await click(button("Look at the result"));
+  let refuse: (reason: string) => void;
+  decide.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+  const pass = button("Pass it on to Builder") as HTMLButtonElement;
+  await click(pass);
+  expect(pass.disabled).toBe(true);
+
+  const [last] = record.runs;
+  const steps = [{ ...last!.steps[0]!, result: "Another plan" }];
+  await act(async () => {
+    update({ ...record, runs: [{ ...last!, steps }] });
+    refuse("It has a new result. Look at it before you pass it on.");
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  expect(document.querySelector(".panel .result")!.textContent).toBe("Another plan");
+  expect(document.querySelector(".panel [role=alert]")!.textContent).toContain("a new result");
+  expect(pass.disabled).toBe(false);
+  expect(document.activeElement).toBe(document.querySelector(".panel"));
+});
+
 it("chooses an outcome when the agent did not say one", async () => {
   await open(running({ agentId: "Reviewer", state: "choice", result: "Hard to say" }));
   await click(machine("Reviewer"));

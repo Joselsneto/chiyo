@@ -194,10 +194,9 @@ export function FactoryPage(props: {
               sessions,
               sessionOf({ sessionId: chats[agent.id] ?? null }, sessions),
             )}
-            onDecide={async (stepId, decision) => {
-              await control.decide(stepId, decision);
-              focus(".panel");
-            }}
+            onDecide={(stepId, decision) =>
+              control.decide(stepId, decision).finally(() => focus(".panel"))
+            }
             onTalk={async (prompt) => {
               await editor.save();
               await control.talk(agent.id, prompt);
