@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { backend } from "./backend";
-import { startingAgents, type Agent, type Factory, type Run } from "./domain/factory";
+import { sessionOf, startingAgents, type Agent, type Factory, type Run } from "./domain/factory";
 import type { Session } from "./domain/types";
 import { cellAt, DOCK, MACHINE, placeOf, planFloor, type Point, type Route } from "./floorPlan";
-import { chatOf, placeAgent } from "./factoryEdits";
+import { placeAgent } from "./factoryEdits";
 import { Box, Machine } from "./Machine";
-import { deliveriesOf, machineState } from "./machineState";
+import { deliveriesOf, machineState, shippedBy } from "./machineState";
 import { useDragging, type Drag } from "./useDragging";
 
 /** With less than this the names stop being readable, so the floor scrolls instead. */
 const MIN_ZOOM = 0.72;
 const SHIPPED_SHOWN = 5;
+/** What a dock needs, in pixels, for a text to fit in it. */
+const TEXT_ROOM = 120;
 
 /** What the person can change by hand. */
 export interface FloorEditing {
@@ -67,14 +69,14 @@ export function Floor(props: {
     () => planFloor(shown, starts.split(","), moving ? 1 : 0),
     [shown, starts, moving !== null],
   );
-  const { view, zoom } = useFittingZoom(plan.width);
+  const { view, zoom, spare } = useFittingZoom(plan.width);
 
   const deliveries = deliveriesOf(run);
   // What had already arrived when the page opened does not travel again.
   const [arrived] = useState(() => new Set(deliveries.map(({ id }) => id)));
   const isSeen = useIsPageSeen();
   const onTheWay = deliveries.filter(({ id }) => !arrived.has(id));
-  const shipped = deliveries.filter(({ route }) => route.endsWith(">")).length;
+  const shipped = shippedBy(run);
 
   useEffect(() => {
     const machine = floor.current?.querySelector(`[data-agent="${selected}"]`);
@@ -94,11 +96,13 @@ export function Floor(props: {
         data-still={!isSeen || undefined}
         style={{ width: plan.width, height: plan.height, zoom }}
       >
-        <Dock side="in" label="Tasks in" boxes={0} isTarget={false} />
+        <Dock side="in" label="Tasks in" text={run?.task} spare={spare} />
         <Dock
           side="out"
           label="Results out"
-          boxes={Math.min(shipped, SHIPPED_SHOWN)}
+          text={shipped.at(-1)?.result}
+          spare={spare}
+          boxes={Math.min(shipped.length, SHIPPED_SHOWN)}
           isTarget={pulling !== null && !over && isOnShipping(pulling.to, plan)}
         />
         {cell && <div className="cell" style={{ left: placeOf(cell).x, top: placeOf(cell).y }} />}
@@ -122,7 +126,7 @@ export function Floor(props: {
         </svg>
         {shown.agents.map((agent) => {
           const { id, name } = agent;
-          const state = machineState(id, shown, run, sessions, chatOf(chats[id], sessions));
+          const state = machineState(id, shown, run, sessions, sessionOf({ sessionId: chats[id] ?? null }, sessions));
           const isHeld = moving?.agentId === id;
           const at = isHeld ? heldAt(moving, factory) : placeOf(agent);
           return (
@@ -246,11 +250,25 @@ function Belts(props: {
 
 const angleOf = (p: Point, q: Point) => (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
 
-function Dock(props: { side: "in" | "out"; label: string; boxes: number; isTarget: boolean }) {
-  const { side, label, boxes, isTarget } = props;
+function Dock(props: {
+  side: "in" | "out";
+  label: string;
+  text: string | null | undefined;
+  /** It takes the space the machines do not need. */
+  spare: number;
+  boxes?: number;
+  isTarget?: boolean;
+}) {
+  const { side, label, text, spare, boxes = 0, isTarget } = props;
   return (
-    <div className="dock" data-side={side} data-target={isTarget || undefined}>
+    <div
+      className="dock"
+      data-side={side}
+      data-target={isTarget || undefined}
+      style={{ width: DOCK + spare, [side === "in" ? "left" : "right"]: -spare }}
+    >
       <span>{label}</span>
+      {text && DOCK + spare >= TEXT_ROOM && <p>{text}</p>}
       {boxes > 0 && (
         <svg width="30" height={boxes * 20 + 6} aria-hidden="true">
           {Array.from({ length: boxes }, (_, index) => (
@@ -318,5 +336,6 @@ function useFittingZoom(width: number) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return { view, zoom: Math.min(1, Math.max(MIN_ZOOM, room / width)) };
+  const zoom = Math.min(1, Math.max(MIN_ZOOM, room / width));
+  return { view, zoom, spare: Number.isFinite(room) ? Math.max(0, (room - width * zoom) / 2) : 0 };
 }

@@ -48,7 +48,7 @@ function stepState(step: Step, run: Run, sessions: Session[]): MachineState {
     case "failed":
       return { status: "problem", label: "Has a problem", box: "bench" };
     case "done":
-      return { ...IDLE, label: "Done" };
+      return { ...IDLE, label: step.result === null ? "Skipped" : "Done" };
   }
 }
 
@@ -79,18 +79,27 @@ function awaited(step: Step, { steps, factory }: Run): string {
   return names.join(" and ") || "the others";
 }
 
+/** The steps whose result left the factory, in order. */
+export function shippedBy(run: Run | null): Step[] {
+  const passedOn = new Set(run?.steps.flatMap(({ from }) => from));
+  const isOut = ({ id, state, result }: Step) =>
+    state === "done" && result !== null && !passedOn.has(id);
+  return run?.steps.filter(isOut) ?? [];
+}
+
 /** Everything that went over a belt in a run, in order. */
 export function deliveriesOf(run: Run | null): { id: string; route: string }[] {
   if (!run) return [];
   const agentOf = new Map(run.steps.map(({ id, agentId }) => [id, agentId]));
-  const passedOn = new Set(run.steps.flatMap(({ from }) => from));
-  return run.steps.flatMap(({ id, agentId, from, state }) => [
-    ...(from.length > 0 ? from : [null]).map((sender) => ({
-      id: `${run.id} ${sender ?? "task"} ${id}`,
+  const received = run.steps.flatMap(({ id, agentId, from }) =>
+    (from.length > 0 ? from : [null]).map((sender) => ({
+      id: `${sender ?? "task"} ${id}`,
       route: routeId(sender === null ? null : (agentOf.get(sender) ?? null), agentId),
     })),
-    ...(state === "done" && !passedOn.has(id)
-      ? [{ id: `${run.id} ${id} out`, route: routeId(agentId, null) }]
-      : []),
-  ]);
+  );
+  const out = shippedBy(run).map(({ id, agentId }) => ({
+    id: `${id} out`,
+    route: routeId(agentId, null),
+  }));
+  return [...received, ...out];
 }

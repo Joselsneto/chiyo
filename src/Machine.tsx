@@ -26,7 +26,7 @@ export function Machine(props: { name: string; detail: string; state: MachineSta
           <circle cx="102" cy="22" r="2.5" />
         </g>
         <rect className="front" x="1" y="114" width="150" height="66" rx="4" />
-        <Lamp status={status} isDone={label === "Done"} />
+        <Lamp status={status} label={label} />
       </svg>
       {calls && <span className="sign">{label}</span>}
       <span className="plate">
@@ -68,14 +68,15 @@ export function Box({ x, y }: { x: number; y: number }) {
 }
 
 /** The shape inside says the same as the color. */
-function Lamp({ status, isDone }: { status: MachineState["status"]; isDone: boolean }) {
+function Lamp({ status, label }: Pick<MachineState, "status" | "label">) {
   return (
     <g className="lamp">
       <circle cx="76" cy="14" r="9" />
       {status === "waiting" && <path className="mark" d="M76 9V15M76 18.5V19" />}
       {status === "problem" && <path className="mark" d="M72.5 10.5L79.5 17.5M79.5 10.5L72.5 17.5" />}
       {status === "working" && <path className="mark" d="M73.5 10L80 14L73.5 18Z" />}
-      {isDone && <path className="mark" d="M72 14.5L75 17.5L80.5 11" />}
+      {label === "Done" && <path className="mark" d="M72 14.5L75 17.5L80.5 11" />}
+      {label === "Skipped" && <path className="mark" d="M72 14H80" />}
     </g>
   );
 }

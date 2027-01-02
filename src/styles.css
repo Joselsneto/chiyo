@@ -598,12 +598,13 @@ dialog.session[open] {
   gap: 16px;
 }
 
-dialog label {
+form > label {
   display: block;
   margin: 4px 0 12px;
 }
 
-dialog textarea {
+textarea,
+input:not([type="checkbox"]) {
   display: block;
   width: 100%;
   padding: 10px 12px;
@@ -615,17 +616,19 @@ dialog textarea {
   resize: vertical;
 }
 
-dialog textarea:focus-visible {
+textarea:focus-visible,
+input:focus-visible {
   outline: 2px solid var(--waiting);
   outline-offset: 1px;
 }
 
+form .error,
 dialog .error {
   margin-top: 12px;
   overflow-wrap: anywhere;
 }
 
-dialog .actions {
+form .actions {
   align-items: end;
   justify-content: flex-end;
   margin-top: 16px;

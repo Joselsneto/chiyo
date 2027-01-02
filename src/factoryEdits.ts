@@ -1,5 +1,4 @@
 import type { Agent, Belt, Factory } from "./domain/factory";
-import type { Session } from "./domain/types";
 import type { Point } from "./floorPlan";
 
 /** What the person can change in a factory. Each one returns it as it should be. */
@@ -108,7 +107,3 @@ export const removeBelt = (factory: Factory, old: Belt): Factory => ({
   ...factory,
   belts: factory.belts.filter((belt) => belt !== old),
 });
-
-/** The conversation the person had with an agent outside a run. */
-export const chatOf = (id: string | undefined, sessions: Session[]): Session | null =>
-  (id && sessions.find((session) => session.id.startsWith(id))) || null;

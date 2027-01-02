@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { backend } from "./backend";
+import { ChoiceFields } from "./ChoiceFields";
 import type { Chosen } from "./domain/types";
 import { PromptForm, useStayOpenWhile, usePrompt } from "./PromptForm";
 
@@ -26,9 +27,7 @@ export function PromptDialog(props: {
     onSent();
   });
 
-  const choose = (id: string, value: string) => {
-    const { [id]: _, ...others } = chosen;
-    const next = value ? { ...others, [id]: value } : others;
+  const choose = (next: Chosen) => {
     backend.saveChosen(next);
     setChosen(next);
   };
@@ -44,25 +43,7 @@ export function PromptDialog(props: {
     >
       <h2 id="prompt-title">{title}</h2>
       <PromptForm prompt={prompt} hint={hint} rows={7}>
-        <div className="choices">
-          {backend.newSessionChoices.map(({ id, label, options }) => (
-            <label key={id}>
-              {label}
-              <select
-                value={chosen[id] ?? ""}
-                disabled={prompt.sending}
-                onChange={(event) => choose(id, event.target.value)}
-              >
-                <option value="">Default</option>
-                {options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+        <ChoiceFields chosen={chosen} disabled={prompt.sending} onChange={choose} />
         <button
           type="button"
           className="quiet"

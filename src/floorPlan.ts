@@ -3,7 +3,7 @@ import { outcomesOf } from "./domain/factory";
 
 /** Where everything stands on the floor, in pixels. One machine per cell, and belts in the aisles. */
 
-export const CELL = { width: 224, height: 262 };
+export const CELL = { width: 244, height: 262 };
 export const MACHINE = { width: 152, height: 184 };
 /** The strip on each side where tasks come in and results leave. */
 export const DOCK = 64;
@@ -301,8 +301,10 @@ function towards(corner: Point, other: Point): Point {
 const lengthOf = (p: Point, q: Point) => Math.hypot(q.x - p.x, q.y - p.y);
 
 const SIGN_HEIGHT = 22;
-const SIGN_MAX = 124;
+const SIGN_MAX = 160;
+/** Between two machines there is only room over the belt, and no more than the gap. */
 const SIGN_RISE = 24;
+const SIGN_MAX_BETWEEN = CELL.width - MACHINE.width - 2;
 
 /** At the height where belts go in and out of the machines. */
 const isLevel = (p: Point, q: Point) => p.y === q.y && p.y % CELL.height === BELT_Y;
@@ -311,26 +313,29 @@ const isLevel = (p: Point, q: Point) => p.y === q.y && p.y % CELL.height === BEL
 function signOf(outcomes: string[], points: Point[], placed: Sign[]): Sign | null {
   if (outcomes.length === 0) return null;
   const text = outcomes.join(" or ");
-  const width = Math.min(SIGN_MAX, text.length * 7 + 18);
+  const width = Math.min(SIGN_MAX, text.length * 6.6 + 16);
   const spots = points
     .slice(1)
     .map((q, index) => ({ p: points[index]!, q }))
     .filter(({ p, q }) => isLevel(p, q) || lengthOf(p, q) > CELL.width / 2)
     .reverse()
-    .map(({ p, q }) => ({
-      x: (p.x + q.x) / 2,
-      // Next to a machine there is only room over the belt.
-      y: (p.y + q.y) / 2 - (isLevel(p, q) ? SIGN_RISE : 0),
-    }));
-  const overlaps = (spot: Point) =>
+    .map(({ p, q }) => {
+      const at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, width };
+      if (!isLevel(p, q)) return at;
+      const between = Math.min(width, SIGN_MAX_BETWEEN);
+      // A stretch that turns in the middle of the gap is shorter than the gap.
+      const x = lengthOf(p, q) < between ? q.x - between / 2 - 1 : at.x;
+      return { x, y: at.y - SIGN_RISE, width: between };
+    });
+  const overlaps = (spot: Point & { width: number }) =>
     placed.some(
       (one) =>
-        Math.abs(one.x - spot.x) < (one.width + width) / 2 + 4 &&
+        Math.abs(one.x - spot.x) < (one.width + spot.width) / 2 + 4 &&
         Math.abs(one.y - spot.y) < SIGN_HEIGHT + 2,
     );
   const spot = spots.find((one) => !overlaps(one)) ?? spots[0];
   if (!spot) return null;
-  const sign = { ...spot, text, width };
+  const sign = { ...spot, text };
   placed.push(sign);
   return sign;
 }

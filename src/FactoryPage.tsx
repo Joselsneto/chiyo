@@ -1,0 +1,226 @@
+import { useRef, useState } from "react";
+import { AgentPanel } from "./AgentPanel";
+import { backend } from "./backend";
+import { activeRun, sessionOf } from "./domain/factory";
+import type { FactoryControl } from "./domain/factory-control";
+import type { ProjectBoard, Session } from "./domain/types";
+import { addAgent, connect, firstLine, placeAgent, removeAgent } from "./factoryEdits";
+import { Floor, type FloorEditing } from "./Floor";
+import { machineState } from "./machineState";
+import type { LiveSessions } from "./providers";
+import { RunBar } from "./RunBar";
+import { RunLog } from "./RunLog";
+import { SessionHistory } from "./SessionHistory";
+import { useFactoryEditor } from "./useFactoryEditor";
+
+/** One project: its factory at work, and the rest of what goes on in it. */
+export function FactoryPage(props: {
+  board: ProjectBoard;
+  control: FactoryControl;
+  live: LiveSessions | null;
+  now: number;
+  /** Who the person came for, if it was because of one agent. */
+  agentId: string | null;
+  onBack: () => void;
+  onOpen: (session: Session) => void;
+  onRead: (sessions: Session[]) => void;
+  onNewSession: () => void;
+}) {
+  const { board, control, live, now, agentId, onBack, onOpen, onRead, onNewSession } = props;
+  const { project, items } = board;
+  const { record } = control;
+  const { runs, chats } = record;
+  const [selected, setSelected] = useState(agentId);
+  const [wantsToEdit, setWantsToEdit] = useState(false);
+  const editor = useFactoryEditor(project.path, control);
+  // The sessions of an earlier run may no longer be on the board.
+  const [older, setOlder] = useState<Session[]>([]);
+  const sessions = [...board.sessions, ...older];
+
+  const active = activeRun(record);
+  const isEditing = !active || wantsToEdit;
+  const factory = isEditing ? editor.factory : active.factory;
+  const run = active && isEditing ? null : (runs[0] ?? null);
+  const agent = factory.agents.find(({ id }) => id === selected);
+
+  const page = useRef<HTMLDivElement>(null);
+  /** What gets the focus may only be there after the screen updates. */
+  const focus = (selector: string) =>
+    setTimeout(() => page.current?.querySelector<HTMLElement>(selector)?.focus());
+
+  const add = (after: string | null) => {
+    const { factory: next, id } = addAgent(factory, after);
+    editor.edit(next);
+    setSelected(id);
+  };
+  const editing: FloorEditing = {
+    onMove: (id, cell) => editor.edit(placeAgent(factory, id, cell)),
+    onConnect: (from, to) => {
+      editor.edit(connect(factory, from, to));
+      setSelected(from);
+    },
+    onAddAfter: add,
+  };
+
+  const pullRequests = items.flatMap(({ id, title, reason, action }) =>
+    action.kind === "open" ? [{ id, title, reason, url: action.url }] : [],
+  );
+  return (
+    <div className="factory" ref={page}>
+      <header>
+        <button type="button" onClick={onBack} autoFocus>
+          Back
+        </button>
+        <h1>{project.name}</h1>
+        <div className="actions">
+          {active && (
+            <button type="button" className="quiet" onClick={() => setWantsToEdit(!wantsToEdit)}>
+              {wantsToEdit ? "Back to the run" : "Edit for the next run"}
+            </button>
+          )}
+          {isEditing && factory.agents.length > 0 && (
+            <button type="button" onClick={() => add(null)}>
+              Add agent
+            </button>
+          )}
+        </div>
+      </header>
+
+      {active && wantsToEdit && (
+        <p className="muted notice">
+          What you change is for the next run. The one going on keeps the factory it started with.
+        </p>
+      )}
+      {editor.error && (
+        <div className="notice offer" role="alert">
+          <p className="error">Your last change was not saved. {editor.error}</p>
+          <button type="button" onClick={() => editor.save().catch(() => {})}>
+            Save again
+          </button>
+        </div>
+      )}
+      {editor.undo && (
+        <div className="notice offer undo" role="status">
+          <p className="muted">{editor.undo.what}</p>
+          <button type="button" onClick={() => editor.edit(editor.undo!.factory)}>
+            Undo
+          </button>
+        </div>
+      )}
+
+      {factory.agents.length === 0 ? (
+        <section className="nothing">
+          <h2>This factory is empty</h2>
+          <p className="muted">
+            Start with a Planner that writes the plan, a Builder that follows it, and a Reviewer that
+            sends it back or lets it out. All of it can be changed.
+          </p>
+          <div className="actions">
+            <button type="button" className="quiet" onClick={() => add(null)}>
+              Add one agent
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                editor.edit(firstLine());
+                focus(".run textarea");
+              }}
+            >
+              Start with these three
+            </button>
+          </div>
+        </section>
+      ) : (
+        <>
+          <RunBar
+            path={project.path}
+            {...{ factory, record, sessions, now }}
+            onRun={async (task, startAt) => {
+              await editor.save();
+              await control.run(task, startAt);
+            }}
+            onStop={control.stop}
+            onSelect={(id) => {
+              setSelected(id);
+              focus(".panel");
+            }}
+          />
+          <div className="workshop">
+            <Floor
+              {...{ factory, run, chats, sessions, selected }}
+              onSelect={setSelected}
+              editing={isEditing ? editing : null}
+            />
+            {agent && (
+              <AgentPanel
+                key={agent.id}
+                {...{ agent, factory, run, sessions, onOpen }}
+                chatId={chats[agent.id]}
+                state={machineState(
+                  agent.id,
+                  factory,
+                  run,
+                  sessions,
+                  sessionOf({ sessionId: chats[agent.id] ?? null }, sessions),
+                )}
+                onDecide={control.decide}
+                onTalk={async (prompt) => {
+                  await editor.save();
+                  await control.talk(agent.id, prompt);
+                }}
+                onEdit={isEditing ? editor.edit : null}
+                onRemove={() => {
+                  editor.edit(removeAgent(factory, agent.id), `Removed ${agent.name}.`);
+                  setSelected(null);
+                  focus(".undo button");
+                }}
+                onClose={() => {
+                  setSelected(null);
+                  focus(`[data-agent="${agent.id}"] .body`);
+                }}
+              />
+            )}
+          </div>
+        </>
+      )}
+
+      <div className="beside">
+        <section aria-labelledby="log-title">
+          <h2 id="log-title">What was done</h2>
+          <RunLog {...{ runs, sessions, now, onOpen }} />
+        </section>
+        <section aria-labelledby="rest-title">
+          <h2 id="rest-title">PRs and sessions</h2>
+          {pullRequests.length > 0 && (
+            <ul className="items">
+              {pullRequests.map(({ id, title, reason, url }) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="item-title link"
+                    title="Open the PR in the browser"
+                    onClick={() => void backend.openUrl(url)}
+                  >
+                    {title}
+                  </button>
+                  <span className="reason">{reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <SessionHistory
+            id="project-sessions"
+            {...{ board, live, now, onOpen }}
+            onRead={(read) => {
+              setOlder(read);
+              onRead(read);
+            }}
+          />
+          <button type="button" onClick={onNewSession}>
+            New session
+          </button>
+        </section>
+      </div>
+    </div>
+  );
+}
